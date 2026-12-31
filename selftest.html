@@ -921,17 +921,17 @@ function runTests(H,d){
   assert("a new category gets the one preset nobody uses",H.nextColor()===H.getSwatches()[13]);
   cs.length=0; saved.forEach(function(c,i){ c.color=keep[i]; cs.push(c); });
 
-  /* block text follows the block */
+  /* block text is white on every colour */
   var eDay=H.iso(weekStart), oldDay=H.getState().entries[eDay];
   cs[0].color="#F6BF26"; cs[1].color="#3F51B5";
   H.getState().entries[eDay]=[{id:"t1",label:"a",cat:cs[0].id,start:600,end:660},{id:"t2",label:"b",cat:cs[1].id,start:660,end:720},{id:"t3",label:"c",cat:null,start:720,end:780}];
   H.render();
-  function look(id){ var e=d.querySelector('.entry[data-id="'+id+'"]'); return e.style.backgroundColor+" "+e.style.color; }
-  assert("dark text on a light block",look("t1")==="rgb(246, 191, 38) rgb(22, 33, 27)");
+  function look(id){ var e=d.querySelector('.entry[data-id="'+id+'"]'); return e.style.backgroundColor+" "+d.defaultView.getComputedStyle(e).color; }
+  assert("white text on a light block too",look("t1")==="rgb(246, 191, 38) rgb(255, 255, 255)");
   assert("white text on a dark block",look("t2")==="rgb(63, 81, 181) rgb(255, 255, 255)");
-  assert("an uncategorised block is grey with readable text (it was blank with white text)",look("t3")==="rgb(154, 165, 160) rgb(22, 33, 27)");
+  assert("an uncategorised block is grey, not blank, with white text",look("t3")==="rgb(154, 165, 160) rgb(255, 255, 255)");
   d.querySelector('.cat .presets [data-hex="#3F51B5"]').click();
-  assert("recolouring a category updates the text on its blocks too",look("t1")==="rgb(63, 81, 181) rgb(255, 255, 255)");
+  assert("recolouring a category recolours its blocks and keeps the text white",look("t1")==="rgb(63, 81, 181) rgb(255, 255, 255)");
   if(oldDay) H.getState().entries[eDay]=oldDay; else delete H.getState().entries[eDay];
   cs.forEach(function(c,i){ c.color=keep[i]; });
   H.render();
@@ -950,7 +950,7 @@ function runTests(H,d){
     rc2.length===8&&rc2[0]==="#555555"&&rc2.filter(function(x){ return x==="#555555"; }).length===1);
 
   assert("24 presets, all different",H.getSwatches().length===24&&H.getSwatches().filter(function(x,i,a){ return a.indexOf(x)===i; }).length===24);
-  assert("every preset carries text at 4:1 or better",H.getSwatches().every(function(x){ return H.contrast(x,H.inkOn(x))>=4; }));
+  assert("the in-use mark shows on every preset at 4:1 or better",H.getSwatches().every(function(x){ return H.contrast(x,H.inkOn(x))>=4; }));
   assert("every SWATCHES entry is a valid 6-digit hex",
     H.getSwatches().every(function(s){ return /^#[0-9A-F]{6}$/.test(s); }));
 

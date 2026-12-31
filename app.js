@@ -55,7 +55,7 @@ if(!storageOK){
 /* Category palette: Google Calendar's 24 event colours, chosen by Sebastian (2026-12-31, CLAUDE.md
    backlog 43), in its hue order so the picker reads as a spectrum. It replaces 15 presets that had to
    hold 3:1 contrast against the paper because block text was always white; that rule pushed every colour
-   into the same dark, muddy range. Block text now follows the block (inkOn), so light colours are usable.
+   into the same dark, muddy range. Block text is white on every colour (Seb, 2026-12-31).
    These are presets only: a category stores its own hex, so changing this list recolours nothing. */
 var PALETTE=[
   ["Crimson","#AD1457"],["Pink","#D81B60"],["Red","#D50000"],["Salmon","#E67C73"],
@@ -3063,7 +3063,7 @@ function renderGrid(){
       var hgt=((Math.min(e.end,eh*60)-Math.max(e.start,sh*60))/30)*ROW;
       var w=100/(e._lanes||1);
       return '<button class="entry" data-id="'+e.id+'" data-cat="'+(e.cat||"")+'" style="top:'+top+"px;height:"+Math.max(hgt-1,13)+"px;"+
-        "left:calc("+(w*e._lane)+"% + 2px);width:calc("+w+"% - 4px);background:"+catColor(e.cat)+";color:"+inkOn(catColor(e.cat))+'">'+
+        "left:calc("+(w*e._lane)+"% + 2px);width:calc("+w+"% - 4px);background:"+catColor(e.cat)+'">'+
         (hgt>=30?'<span class="t">'+toHM(e.start)+"&ndash;"+toHM(e.end)+"</span>":"")+escapeHtml(e.label||"Untitled")+"</button>";
     }).join("");
     html+='<div class="day" data-day="'+di+'">'+slots+blocks+"</div>";
@@ -3080,9 +3080,7 @@ function renderGrid(){
 
 function recolorEntries(){
   [].forEach.call(document.querySelectorAll(".entry"),function(el){
-    var bg=catColor(el.dataset.cat||null);
-    el.style.background=bg;
-    el.style.color=inkOn(bg);
+    el.style.background=catColor(el.dataset.cat||null);
   });
 }
 
@@ -3509,7 +3507,7 @@ function oklchToHex(L,C,h){
 }
 function luminance(hex){ var c=hexRgb(hex).map(toLinear); return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]; }
 function contrast(a,b){ var x=luminance(a), y=luminance(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
-/* text on a colour: white or the app's ink, whichever is easier to read there */
+/* the "in use" corner mark on a preset: white or ink, whichever shows. NOT for block text, which is always white */
 function inkOn(hex){ return contrast(hex,"#16211B")>contrast(hex,"#FFFFFF")?"#16211B":"#FFFFFF"; }
 /* a new category starts on the preset least like any colour already in use */
 function nextColor(){

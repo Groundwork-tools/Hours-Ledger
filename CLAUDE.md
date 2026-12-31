@@ -259,7 +259,7 @@ Push to `main`. GitHub Pages redeploys automatically, usually within a minute or
 two, and caches for up to ten. There is nothing else to run.
 
 **Release version (`HL_ASSET_VERSION`, added 2026-10-27).** `index.html` carries one release
-string, currently `fold1`, in two places that must be equal: the `var HL_ASSET_VERSION`
+string, currently `color2`, in two places that must be equal: the `var HL_ASSET_VERSION`
 in the bootstrap script at the bottom (it builds `app.js?v=<version>&t=<Date.now()>`) and
 the `styles.css?v=<version>` link in `<head>`. **On every release that changes `styles.css`
 or `app.js`, bump both** (e.g. `logbox2`, or a date such as `2026-11-03a`), in the same
@@ -706,8 +706,7 @@ dashboard styling.
   reserved to warn about anything, so no hue needs to stay off-limits. The
   picker's presets are Google Calendar's 24 event colors, red included (`PALETTE`
   in `app.js`, backlog 43).
-- **Text on a category color is never hard-coded.** Use `inkOn(hex)`: white or ink,
-  whichever is easier to read.
+- **Text on a block in the week grid is always white**, on every color (Sebastian, 2026-12-31).
 - Type: Archivo for display, Spline Sans Mono for anything numeric or label-like.
   Numbers are always monospaced.
 - Square corners everywhere. No border-radius, no drop shadows except the one on
@@ -3168,6 +3167,8 @@ dashboard styling.
     - **Bug found and fixed:** Sessions declared a second `catColor()` in the same scope, which replaced the grid's; uncategorised blocks got no colour, so white text on a pale block. It is `catDotColor()` now.
     - **Not changed:** stored colours and `DEFAULTS` (hard rule 8). The presets recolour nothing.
     - **Not covered by the suite:** a finger on the strips, and how it looks on a real iPhone.
+    - **Reversed the same day: block text is white on every colour again ("only white text").** `inkOn()` now only draws the "in use" mark on the presets. Known cost: white is hard to read on light colours (Meditate 1.8:1, Girlfriend 2.1, Walk 2.2, Transport 2.5; 4.5 is the usual minimum). Stored colours were not touched.
+    - **Turned down the same day: a Google-like week grid** (rounded blocks, no borders, no stripes, true heights). He was shown it beside today's grid and chose "Keep it as it is". Do not propose it again unless he asks. Known and left as is: an entry of about 10 minutes is drawn taller than its time and gets partly covered by the next one.
 
 ## Sessions design decisions
 
