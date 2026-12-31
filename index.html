@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Spline+Sans+Mono:wght@300..600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=cloud2">
+<link rel="stylesheet" href="styles.css?v=cloud3">
 </head>
 <body>
 <div class="wrap">
@@ -163,12 +163,12 @@
 <div class="scrim" id="scrim">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <h2 id="sheetTitle">What were you doing?</h2>
-    <div class="field">
+    <div class="field field-activity">
       <label for="fLabel">Activity</label>
       <input type="text" id="fLabel" placeholder="Breakfast, lecture, Muay Thai…" autocomplete="off">
       <div class="labelpresets" id="fPresets" hidden></div>
     </div>
-    <div class="field">
+    <div class="field field-category">
       <label>Category <span style="text-transform:none;letter-spacing:0">(optional)</span></label>
       <div class="chips" id="fChips"></div>
     </div>
@@ -321,7 +321,7 @@
      HL_ASSET_VERSION is the release version: bump it HERE and in the styles.css
      link in <head> (selftest.html's AV tests fail if the two differ). The &t= part
      is the per-load bust and stays. */
-  var HL_ASSET_VERSION="cloud2";
+  var HL_ASSET_VERSION="cloud3";
   var s=document.createElement("script");
   s.src="app.js?v="+HL_ASSET_VERSION+"&t="+Date.now();
   document.body.appendChild(s);

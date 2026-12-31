@@ -40,7 +40,7 @@ var allResults=[];
    EXPECTED_MIN_ROWS is the row count of the last green full run: raise it in
    the same commit that adds tests. Deleting tests on purpose means lowering
    it on purpose - that is the point. */
-var EXPECTED_MIN_ROWS=1927;
+var EXPECTED_MIN_ROWS=1949;
 var finished=false;
 function renderResults(){
   var failing=allResults.filter(function(r){ return !r.pass; }).length;
@@ -2799,6 +2799,7 @@ function runAsyncTests(H,d){
     .then(function(r){ return runUnattendedSyncTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runSaveFooterTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runVisualViewportTests().then(function(more){ return r.concat(more); }); })
+    .then(function(r){ return runLogBoxPhoneTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runQuotaSaveFailureTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runUndoCapTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runQuotaProbeTests().then(function(more){ return r.concat(more); }); })
@@ -9419,8 +9420,8 @@ function runSaveFooterTests(){
     check("SB02 the entry sheet's actions row is sticky to the bottom of the sheet",cs.position==="sticky"&&cs.bottom==="0px",cs.position+" / "+cs.bottom);
     check("SB03 it has an opaque paper background, so scrolled content never shows through",cs.backgroundColor==="rgb(250, 250, 247)",cs.backgroundColor);
     check("SB04 square corners, no shadow",cs.borderTopLeftRadius==="0px"&&cs.boxShadow==="none",cs.borderTopLeftRadius+" / "+cs.boxShadow);
-    check("SB05 the sheet itself is still the scroll container (overflow auto) and still capped in height",
-      w.getComputedStyle(row.closest(".sheet")).overflowY==="auto"&&w.getComputedStyle(row.closest(".sheet")).maxHeight!=="none",w.getComputedStyle(row.closest(".sheet")).overflowY);
+    check("SB05 the sheet itself is still the scroll container (overflow auto) and still limited in height (92vh, or the full screen on a phone)",
+      w.getComputedStyle(row.closest(".sheet")).overflowY==="auto"&&(w.getComputedStyle(row.closest(".sheet")).maxHeight!=="none"||w.getComputedStyle(row.closest(".sheet")).height==="100%"),w.getComputedStyle(row.closest(".sheet")).overflowY);
     var others=[].slice.call(d.querySelectorAll(".sheet-actions")).filter(function(e){ return e!==row; });
     check("SB06 no other sheet's actions row became sticky (intro, close-out, day sheets unchanged)",others.length>=3&&others.every(function(e){ return w.getComputedStyle(e).position!=="sticky"; }),others.length+" others");
   }).then(function(){ return results; });
@@ -9445,20 +9446,21 @@ function runVisualViewportTests(){
     /* keyboard up on a phone: visual viewport 420px tall, panned 30px */
     var r=fit({height:420,offsetTop:30,scale:1},true);
     check("VV02 touch + sheet open + keyboard: applied",r===true&&scrim.classList.contains("vv"),String(r));
-    check("VV03 the scrim is placed at the visual viewport's top and sized to its height",cs(scrim).top==="30px"&&cs(scrim).height==="420px"&&cs(scrim).bottom==="auto",cs(scrim).top+" / "+cs(scrim).height+" / "+cs(scrim).bottom);
-    check("VV04 the sheet is capped to the visual viewport minus the scrim's 20px padding (calc 420-40 = 380px)",cs(sheet).maxHeight==="380px",cs(sheet).maxHeight);
+    /* this hidden frame is 0px wide, so the phone rules apply: the scrim keeps covering the page and the SHEET follows the visual viewport */
+    check("VV03 phone: the scrim still covers the whole screen and pads down to the visual viewport's top",cs(scrim).top==="0px"&&cs(scrim).bottom==="0px"&&cs(scrim).paddingTop==="30px",cs(scrim).top+" / "+cs(scrim).bottom+" / "+cs(scrim).paddingTop);
+    check("VV04 phone: the sheet is exactly as tall as the visual viewport",cs(sheet).height==="420px",cs(sheet).height);
     var sa=d.querySelector("#scrim .sheet-actions");
     check("VV05 the Save row is still the sticky row of the entry sheet",cs(sa).position==="sticky");
     /* the keyboard goes away: a new reading replaces the old one */
     fit({height:700,offsetTop:0,scale:1},true);
-    check("VV06 a new reading updates the size (700px visual viewport -> 660px sheet cap)",cs(scrim).height==="700px"&&cs(sheet).maxHeight==="660px",cs(scrim).height+" / "+cs(sheet).maxHeight);
+    check("VV06 a new reading updates the size (700px visual viewport -> 700px sheet)",cs(sheet).height==="700px"&&cs(scrim).paddingTop==="0px",cs(sheet).height+" / "+cs(scrim).paddingTop);
     /* desktop and other non-applying cases leave everything as it was */
     check("VV07 desktop (not a coarse pointer): not applied and cleared",fit({height:420,offsetTop:0,scale:1},false)===false&&!scrim.classList.contains("vv"));
     fit({height:420,offsetTop:0,scale:1},true);
     check("VV08 pinch-zoomed (scale 1.5): not applied and cleared",fit({height:420,offsetTop:0,scale:1.5},true)===false&&!scrim.classList.contains("vv"));
     fit({height:420,offsetTop:0,scale:1},true);
     check("VV09 no visualViewport (older browser): not applied and cleared",fit(null,true)===false&&!scrim.classList.contains("vv"));
-    check("VV10 cleared state restores the original CSS (inset 0, sheet capped at 92vh)",cs(scrim).top==="0px"&&cs(sheet).maxHeight!=="380px"&&cs(sheet).maxHeight!=="660px",cs(scrim).top+" / "+cs(sheet).maxHeight);
+    check("VV10 cleared state restores the original CSS (inset 0, sheet fills the scrim again)",cs(scrim).top==="0px"&&cs(scrim).paddingTop==="0px"&&cs(sheet).height==="100%",cs(scrim).paddingTop+" / "+cs(sheet).height);
     fit({height:420,offsetTop:0,scale:1},true);
     scrim.classList.remove("on");
     check("VV11 a reading arriving after the sheet closed is not applied (the class is cleared)",fit({height:420,offsetTop:0,scale:1},true)===false&&!scrim.classList.contains("vv"));
@@ -9479,6 +9481,56 @@ function runVisualViewportTests(){
       h.closeSheet(); }
     else check("VV15 openSheet hook exists",false);
   }).then(function(){ return results; });
+}
+
+/* ---------------------------------------------------------------------
+   The log box on a phone (2026-12-31, reported as "very buggy"; full screen since then). Visible iframes at real phone sizes, so
+   these are measured layout, in Blink. They cannot show WebKit's own date/time controls, a real keyboard or real touch. */
+function runLogBoxPhoneTests(){
+  var results=[];
+  function check(name,cond,observed){ results.push({name:name+(observed!==undefined?"  [observed: "+observed+"]":""),pass:!!cond}); }
+  function at(W,H,fn){
+    return freshSandbox(true).then(function(f){
+      f.el.style.cssText="display:block;position:fixed;left:0;top:0;border:0;width:"+W+"px;height:"+H+"px";
+      return new Promise(function(res){ setTimeout(res,60); }).then(function(){
+        try{ fn(f.d,f.H,f.el.contentWindow,"@"+W+"x"+H); }finally{ f.el.parentNode&&f.el.parentNode.removeChild(f.el); }
+      });
+    });
+  }
+  function phone(W,H){ return at(W,H,function(d,h,w,tag){
+    function r(e){ return e.getBoundingClientRect(); }
+    var s=h.getState(),cat=s.categories[0].id,today=new Date(),k=today.getFullYear()+"-"+("0"+(today.getMonth()+1)).slice(-2)+"-"+("0"+today.getDate()).slice(-2);
+    s.entries={}; s.entries[k]=[];
+    ["Alpha seminar with a long name","Beta","Gamma","Delta"].forEach(function(l,i){ [0,1,2].forEach(function(n){ s.entries[k].push({id:"lb"+i+n,label:l,cat:cat,start:i*60+n*20,end:i*60+n*20+10}); }); });
+    h.setState(s); h.openSheet(0,600,660,null);
+    var sheet=d.querySelector("#scrim .sheet"),save=d.getElementById("fSave"),row=save.parentNode,head=d.getElementById("sheetTitle");
+    var b=r(sheet);
+    check("LB01 "+tag+" the log box fills the screen edge to edge",b.left===0&&b.top===0&&b.width===W&&b.height===H,[b.left,b.top,b.width,b.height].join(","));
+    var chip=d.querySelector('#fChips .chip[data-cat="'+cat+'"]'),y0=r(chip).top; chip.click();
+    var chip2=d.querySelector('#fChips .chip[data-cat="'+cat+'"]'),pre=d.getElementById("fPresets");
+    check("LB02 "+tag+" tapping a category shows its label suggestions without moving the category under the finger",!pre.hidden&&r(pre).height>0&&Math.abs(r(chip2).top-y0)<1,"moved "+(r(chip2).top-y0)+"px, suggestions "+r(pre).height+"px");
+    d.getElementById("fBreakToggle").click(); d.getElementById("addBreakRow").click();
+    check("LB03 "+tag+" nothing scrolls sideways, breaks included",sheet.scrollWidth<=sheet.clientWidth&&[].every.call(sheet.querySelectorAll("input,button"),function(e){ return !e.offsetParent||r(e).right<=W; }),sheet.scrollWidth+" in "+sheet.clientWidth);
+    [0,150,99999].forEach(function(y){ sheet.scrollTop=y;
+      check("LB04 "+tag+" scrolled "+y+": title at the top, Save row at the very bottom, no strip of form under it",Math.abs(r(head).top)<1&&Math.abs(r(row).bottom-H)<1,r(head).top+" / "+r(row).bottom); });
+    check("LB05 "+tag+" the last field is reachable above the Save row",r(d.getElementById("fRepeat")).bottom<=r(row).top+1,r(d.getElementById("fRepeat")).bottom+" / "+r(row).top);
+    var small=[].filter.call(sheet.querySelectorAll("button,.breaktoggle,input:not([type=checkbox])"),function(e){ return e.offsetParent&&r(e).height<40; });
+    check("LB06 "+tag+" every control is at least 40px tall",small.length===0,small.map(function(e){ return (e.id||e.className||e.textContent)+" "+r(e).height; }).join(", "));
+    h.applyVisualViewportFit({height:H-280,offsetTop:20,scale:1},true); sheet.scrollTop=0;
+    check("LB07 "+tag+" keyboard up: Save ends exactly at the keyboard and the page behind stays covered",Math.abs(r(row).bottom-(H-260))<1&&r(d.getElementById("scrim")).height===H&&w.getComputedStyle(d.getElementById("scrim")).backgroundColor==="rgb(250, 250, 247)",r(row).bottom+" / "+r(d.getElementById("scrim")).height);
+    h.closeSheet(); h.openSheet(0,0,10,"lb00");
+    var del=d.getElementById("fDelete");
+    check("LB08 "+tag+" editing: Save, Cancel and Delete fit in one row",!del.hidden&&r(del).right<=W&&Math.abs(r(del).top+r(del).height/2-r(save).top-r(save).height/2)<2,r(del).right);
+    h.closeSheet();
+  }); }
+  return phone(320,568).then(function(){ return phone(390,760); }).then(function(){ return at(1000,560,function(d,h,w,tag){
+    h.openSheet(0,600,660,null);
+    var sheet=d.querySelector("#scrim .sheet"),row=d.querySelector("#scrim .sheet-actions"),b=sheet.getBoundingClientRect();
+    d.getElementById("fBreakToggle").click(); sheet.scrollTop=30; b=sheet.getBoundingClientRect();
+    check("LB09 "+tag+" desktop keeps the centered 440px frame",b.width===440&&Math.abs(b.left-280)<1&&w.getComputedStyle(sheet).borderTopWidth==="1px",b.width+" at "+b.left);
+    check("LB10 "+tag+" desktop: no strip of form under the Save row either",sheet.scrollHeight>sheet.clientHeight&&Math.abs(row.getBoundingClientRect().bottom-(b.bottom-1))<1,row.getBoundingClientRect().bottom+" / "+b.bottom);
+    h.closeSheet();
+  }); }).then(function(){ return results; });
 }
 
 /* ---------------------------------------------------------------------

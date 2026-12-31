@@ -259,10 +259,10 @@ Push to `main`. GitHub Pages redeploys automatically, usually within a minute or
 two, and caches for up to ten. There is nothing else to run.
 
 **Release version (`HL_ASSET_VERSION`, added 2026-10-27).** `index.html` carries one release
-string, currently `savebtn2`, in two places that must be equal: the `var HL_ASSET_VERSION`
+string, currently `cloud3`, in two places that must be equal: the `var HL_ASSET_VERSION`
 in the bootstrap script at the bottom (it builds `app.js?v=<version>&t=<Date.now()>`) and
 the `styles.css?v=<version>` link in `<head>`. **On every release that changes `styles.css`
-or `app.js`, bump both** (e.g. `savebtn3`, or a date such as `2026-11-03a`), in the same
+or `app.js`, bump both** (e.g. `logbox2`, or a date such as `2026-11-03a`), in the same
 commit; `selftest.html`'s AV tests fail if they differ or if either is missing. Why: the
 stylesheet has no per-load bust, so a device could run new markup with an old stylesheet;
 the version in the URL makes the browser fetch it fresh. It only helps if bumped, which is
@@ -3120,8 +3120,22 @@ dashboard styling.
     - **App: the merge engine is untouched.** Only the transport under it changed, so internal names still say "Drive" (`runDriveSync`, `connectDrive`); renaming them is a separate change. A page pulls everything once, then only changes; it asks for changes every 30 s while visible and on return to the foreground. Nothing new is kept in localStorage except a "has signed in" marker.
     - **Sign-in: one password, stored as the Worker secret `APP_PASSWORD` (12+ characters), exchanged for a cookie page scripts cannot read, 400 days, renewed while used.** Weighed: Google again (the hourly login being removed), email codes (needs a mail service). 10 wrong tries per address lock sign-in for 15 minutes; signed-in devices are unaffected.
     - **Own address, own storage quota** (hard rule 10 no longer shared with Money Ledger there). Data does not move by itself between addresses: it goes over with Export a copy / Open a copy.
-    - **Tests.** `cd cloud && npm install && npm test` (server against a local D1, 15) and `npm run test:browser` (the real app in two browsers against the real server, 14: offline, lost answer, simultaneous edits, undo, signed out). `selftest.html` 1927 rows; the 27 fewer than before tested Google's sign-in window, which is gone.
+    - **Tests.** `cd cloud && npm install && npm test` (server against a local D1, 15) and `npm run test:browser` (the real app in two browsers against the real server, 14: offline, lost answer, simultaneous edits, undo, signed out). `selftest.html` 1949 rows with backlog 40 merged in; the 27 fewer than before tested Google's sign-in window, which is gone.
     - **Not covered:** a real phone, the real Cloudflare database, whether the login survives weeks on an iPhone. Two tabs of one browser still share one device id, so a stale tab can win over the other tab's edit (unchanged from Drive).
+
+40. **The log box on a phone is a full screen, not a floating frame (2026-12-31, from pull request 1; NOT seen on a real phone yet).** Sebastian: the log box is very buggy on
+    phone, redo its borders and frames so it fits the screen; the rest of the design stays (two rounds of new looks were mocked up and turned down).
+    - **Found by measuring at 320, 375 and 390 px (Chromium, 19 categories):** tapping a category pushed the category chips 150-184 px down, because the label
+      suggestions appeared above them; the centered frame changed height and so moved with its content; the form scrolled past in a 20 px strip UNDER the Save
+      row (sticky stops at the sheet's padding edge; desktop had it too); From/To ran 22 px past the frame at 320 px; with the keyboard-sized frame the week grid
+      showed below it; category, weekday, break and Cancel buttons were 16-36 px tall.
+    - **Decided:** at 700 px and below (and a phone held sideways) the box covers the screen: title fixed on top with an ink rule, Save row fixed at the bottom,
+      only the form between scrolls. No outer border, no page behind. **Suggestions sit BELOW the categories there** (CSS order only; desktop keeps them under
+      the field). Every control is at least 40 px tall. CSS plus two class names; `app.js` is unchanged.
+    - **Cost:** the form is longer (more scrolling with many categories), and tapping outside to close is gone on phones because there is no outside: Cancel closes.
+    - **Changes backlog 37:** on phones the scrim stays full screen and the SHEET follows the visual viewport (`#scrim.vv`), VV03/04/06/10 and SB05 were rewritten for
+      that. `runLogBoxPhoneTests` LB01-LB10 measure real layout in visible iframes; 16 of its 22 rows fail against the old stylesheet.
+    - **Not covered:** a real iPhone (WebKit's own date and time controls, the real keyboard, touch). The other sheets (Sessions, day, close-out) keep the old frame.
 
 ## Sessions design decisions
 
