@@ -302,7 +302,10 @@ button{cursor:pointer}
    viewport (what is left above the on-screen keyboard) instead of the layout viewport. Never present on desktop. */
 #scrim.vv{top:var(--vvt);bottom:auto;height:var(--vvh)}
 #scrim.vv .sheet{max-height:calc(var(--vvh) - 40px)}
-#scrim .sheet-actions{position:sticky;bottom:0;margin:20px -20px -20px;padding:12px 20px 20px;background:var(--paper);border-top:1px solid var(--rule)}
+/* the sheet's own bottom padding is 0 and the row carries that space instead: sticky stops at the padding edge, so with 20px of
+   sheet padding the form scrolled past in a strip UNDER the Save row (seen in screenshots, 2026-12-31) */
+#scrim .sheet{padding-bottom:0}
+#scrim .sheet-actions{position:sticky;bottom:0;z-index:1;margin:20px -20px 0;padding:12px 20px 20px;background:var(--paper);border-top:1px solid var(--rule)}
 .sheet h3{font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px;font-weight:600}
 /* the sheet reads as two labelled sections: Your sessions, then Patterns in your log, split by a 2 px ink rule and more space than between cards */
 .sheet .sess-sec-h{margin:0 0 10px}
@@ -408,6 +411,38 @@ button{cursor:pointer}
   #closeoutBtn{grid-column:1/-1;order:4}
   .field input[type=text],.field select,.field input[type=time],.field input[type=date]{font-size:16px}
   button,a{-webkit-tap-highlight-color:rgba(22,33,27,.12)}
+}
+/* The log box on a phone (2026-12-31): the whole screen instead of a floating frame. The title stays at the top, Save at the
+   bottom, only the form between them scrolls. A centered frame changed height, and so moved, every time its content did. */
+@media(max-width:700px),(max-height:500px) and (pointer:coarse){   /* the second half is a phone held sideways */
+  #scrim,#scrim.vv{top:0;bottom:0;height:auto;padding:0;align-items:flex-start;background:var(--paper)}
+  /* keyboard up: the scrim still covers the page, only the sheet follows the visual viewport, so the grid never shows below it */
+  #scrim.vv{padding-top:var(--vvt)}
+  #scrim .sheet{display:flex;flex-direction:column;max-width:none;height:100%;max-height:none;border:0;padding:0 16px;overflow-x:hidden;scroll-padding:60px 0 84px}
+  #scrim.vv .sheet{height:var(--vvh);max-height:none}
+  #scrim .sheet>*{flex:none;order:2}
+  #scrim .sheet>h2{order:0;position:sticky;top:0;z-index:1;margin:0 -16px 14px;padding:16px;background:var(--paper);border-bottom:1px solid var(--ink)}
+  #scrim .sheet-actions{order:3;margin:auto -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top-color:var(--ink)}
+  #scrim .sheet-actions button{min-height:46px}
+  /* label suggestions go BELOW the categories here: above them they pushed the chips up to 184px down as one was tapped */
+  #scrim .field-activity{display:contents}
+  #scrim .field-activity>*,#scrim .field-category{order:0;flex:none}
+  #scrim .field-activity>input{margin-bottom:14px}
+  #scrim .field-activity>.labelpresets{order:1;margin:-4px 0 16px}
+  /* iOS gives date and time inputs a width of their own and collapses empty ones: size them like every other field */
+  #scrim .two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #scrim .field input[type=text],#scrim .field input[type=time],#scrim .field input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;height:46px;padding:0 10px;font-size:16px}
+  #scrim input::-webkit-date-and-time-value{text-align:left;margin:0}
+  /* finger-sized targets */
+  #scrim .chips{gap:6px}
+  #scrim .chip{min-height:40px;padding:6px 11px;font-size:13px}
+  #scrim .repeat{gap:4px}
+  #scrim .repeat button{min-height:44px;font-size:11px}
+  #scrim .breaktoggle{min-height:44px;margin-bottom:4px}
+  #scrim .breaktoggle input{width:20px;height:20px}
+  #scrim .breakrow .field{margin-bottom:4px}
+  #scrim .delbreak{min-height:44px;padding:0 12px 0 0;margin:0;font-size:11px}
+  #scrim .addbreak{min-height:44px;padding:0 14px;font-size:12px}
 }
 @media(max-width:700px){
   .wordmark{font-size:30px}
