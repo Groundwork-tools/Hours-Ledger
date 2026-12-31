@@ -3,10 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js", "test:browser": "node test-browser/two-devices.cjs"
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test-browser/two-devices.cjs && node test-browser/claude-matches-app.cjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "miniflare": "^5.20261217.1",
     "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
   }
 }

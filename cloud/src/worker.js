@@ -59,23 +59,28 @@ async function api(request, env, url) {
 }
 
 /* ---------- sign-in ---------- */
-async function login(request, env) {
-  if (!env.APP_PASSWORD || env.APP_PASSWORD.length < 12) return json({ error: "no password set on the server" }, 503);
+/* One guess limit for every place that takes the password: this sign-in and the page that
+   lets Claude in (claude.js). Returns null when the password is right. */
+export async function refusePassword(given, request, env) {
+  if (!env.APP_PASSWORD || env.APP_PASSWORD.length < 12) return { error: "no password set on the server", status: 503 };
   const now = seconds(), ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const fails = await env.DB.prepare(
     "SELECT COUNT(*) AS total, COALESCE(SUM(ip = ?1), 0) AS mine FROM login_failures WHERE at > ?2"
   ).bind(ip, now - FAIL_WINDOW).first();
-  if (fails.mine >= FAIL_PER_IP || fails.total >= FAIL_TOTAL) return json({ error: "too many attempts" }, 429);
+  if (fails.mine >= FAIL_PER_IP || fails.total >= FAIL_TOTAL) return { error: "too many attempts", status: 429 };
+  if (await sameText(given, env.APP_PASSWORD)) return null;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM login_failures WHERE at <= ?").bind(now - FAIL_WINDOW),
+    env.DB.prepare("INSERT INTO login_failures (at, ip) VALUES (?, ?)").bind(now, ip),
+  ]);
+  return { error: "wrong password", status: 401 };
+}
 
+async function login(request, env) {
   const body = await readJson(request, 2000);
-  const given = body && typeof body.password === "string" ? body.password : "";
-  if (!(await sameText(given, env.APP_PASSWORD))) {
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM login_failures WHERE at <= ?").bind(now - FAIL_WINDOW),
-      env.DB.prepare("INSERT INTO login_failures (at, ip) VALUES (?, ?)").bind(now, ip),
-    ]);
-    return json({ error: "wrong password" }, 401);
-  }
+  const refused = await refusePassword(body && typeof body.password === "string" ? body.password : "", request, env);
+  if (refused) return json({ error: refused.error }, refused.status);
+  const now = seconds();
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.batch([
     env.DB.prepare("DELETE FROM logins WHERE seen_at <= ?").bind(now - LOGIN_DAYS * DAY),
