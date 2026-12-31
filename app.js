@@ -3941,6 +3941,9 @@ function lockBodyScroll(){
   bodyScrollLockCount++;
   if(bodyScrollLockCount>1) return;
   bodyScrollLockY=window.scrollY||window.pageYOffset||0;
+  /* A fixed body no longer holds the page open, so the page used to shrink to nothing. iPhone Chrome with its toolbar folded then gave
+     everything on it about 90px less than the screen has (Seb's screenshots, 2026-12-31). Keep the page as tall, and scrolled, as it was. */
+  document.documentElement.style.height=document.documentElement.scrollHeight+"px";
   document.body.style.position="fixed";
   document.body.style.top=(-bodyScrollLockY)+"px";
   document.body.style.left="0";
@@ -3956,6 +3959,7 @@ function unlockBodyScroll(){
   document.body.style.left="";
   document.body.style.right="";
   document.body.style.width="";
+  document.documentElement.style.height="";
   window.scrollTo(0,bodyScrollLockY);
 }
 /* Defensive second line of defense, not the primary mechanism: with body

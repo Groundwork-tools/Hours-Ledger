@@ -259,7 +259,7 @@ Push to `main`. GitHub Pages redeploys automatically, usually within a minute or
 two, and caches for up to ten. There is nothing else to run.
 
 **Release version (`HL_ASSET_VERSION`, added 2026-10-27).** `index.html` carries one release
-string, currently `logbox3`, in two places that must be equal: the `var HL_ASSET_VERSION`
+string, currently `logbox4`, in two places that must be equal: the `var HL_ASSET_VERSION`
 in the bootstrap script at the bottom (it builds `app.js?v=<version>&t=<Date.now()>`) and
 the `styles.css?v=<version>` link in `<head>`. **On every release that changes `styles.css`
 or `app.js`, bump both** (e.g. `logbox2`, or a date such as `2026-11-03a`), in the same
@@ -3130,11 +3130,17 @@ dashboard styling.
       fixed height cannot. When it is empty it says why. Cost: more than two or three recents need a swipe.
     - **Date, From and To share one line** and category buttons are 36 px tall (other controls 40+), so all three are visible on opening with 20 categories at 393x670 and up. On a
       phone narrower than 375 px the date has its own line and the times need a scroll.
-    - **The empty strip under Save on the iPhone:** the box was sized by `visualViewport`, which iPhone Chrome reported about 90 px short with no keyboard (measured from the
-      screenshot). It is now used only when it is at least `KEYBOARD_MIN_PX` (150) shorter than the page, i.e. when a keyboard is up.
+    - **The empty strips on the iPhone, second diagnosis (`logbox4`); the first one (`visualViewport` reports short) was wrong or incomplete: its fix shipped and the
+      strips stayed.** Seb's second screenshot shows the dimmed layer AND the week behind it cut off at the same lines, about 22 px from the top and 68 from the bottom. Measured in
+      Chromium: `lockBodyScroll()` (item 17) makes the body fixed, so the page drops from ~2,700 px to one screen and its scroll to 0. **Inference, not seen on a phone from
+      here:** iPhone Chrome with its toolbar folded then gives the page a shorter area. The lock now holds `<html>` at its old height, for every sheet; body stays fixed, so
+      nothing behind can visibly scroll. The dimming also runs 160 px past its edges as a backstop. If a strip returns, measure on the phone before a third theory.
+    - **The box may use everything but 12 px above and 40 below** (was 12% of the height; Seb: "still quite a lot more space to be used. The sides are good"). At 393x761
+      the whole form fits without scrolling, 20 categories included. The wider strip is below because the thumb is there.
+    - `visualViewport` places the box only when it is at least `KEYBOARD_MIN_PX` (150) shorter than the page, i.e. when a keyboard is up.
     - **A tap outside no longer loses a half-filled entry:** if anything changed since the box opened, a toast offers "Bring back" for 14 s, on the laptop too. The hidden
       form keeps its values, so nothing new is stored. Cancel and Escape close for good.
-    - `runLogBoxPhoneTests` LB01-LB18 and `runVisualViewportTests`. **Not covered by the suite:** WebKit's own date and time controls, the real keyboard, touch. The other
+    - `runLogBoxPhoneTests` LB01-LB20 and `runVisualViewportTests`. **Not covered by the suite:** WebKit's own date and time controls, the real keyboard, touch. The other
       sheets (Sessions, day, close-out) keep the old frame.
 
 41. **Claude can read the ledger: a connector at `/mcp` (2026-12-31, branch `claude/project-thread-e22d99`, built on item 39; live since 2026-12-31).** Asked for by Sebastian. **DECIDED by Sebastian 2026-12-31: Claude stays read-only here.** Why: the weekly audit only needs reading, and writing would need its own code and an undo. Checked with real use: the week of 2026-11-30 went through `export_week` into Life Hub and all 154 entries matched.

@@ -40,7 +40,7 @@ var allResults=[];
    EXPECTED_MIN_ROWS is the row count of the last green full run: raise it in
    the same commit that adds tests. Deleting tests on purpose means lowering
    it on purpose - that is the point. */
-var EXPECTED_MIN_ROWS=2003;
+var EXPECTED_MIN_ROWS=2007;
 var finished=false;
 function renderResults(){
   var failing=allResults.filter(function(r){ return !r.pass; }).length;
@@ -9446,7 +9446,7 @@ function runVisualViewportTests(){
     check("VV08 pinch-zoomed (scale 1.5): not applied and cleared",fit({height:420,offsetTop:0,scale:1.5},true)===false&&!scrim.classList.contains("vv"));
     fit({height:420,offsetTop:0,scale:1},true);
     check("VV09 no visualViewport (older browser): not applied and cleared",fit(null,true)===false&&!scrim.classList.contains("vv"));
-    check("VV10 cleared state restores the normal box (centered, not at the top)",cs(scrim).paddingTop==="0px"&&cs(scrim).alignItems==="center",cs(scrim).paddingTop+" / "+cs(scrim).alignItems);
+    check("VV10 cleared state restores the normal box (centered, not at the top)",cs(scrim).paddingTop==="12px"&&cs(scrim).alignItems==="center",cs(scrim).paddingTop+" / "+cs(scrim).alignItems);
     fit({height:420,offsetTop:0,scale:1},true);
     scrim.classList.remove("on");
     check("VV11 a reading arriving after the sheet closed is not applied (the class is cleared)",fit({height:420,offsetTop:0,scale:1},true)===false&&!scrim.classList.contains("vv"));
@@ -9540,11 +9540,14 @@ function runLogBoxPhoneTests(){
     var s=h.getState(),cat=s.categories[0].id,today=new Date(),k=today.getFullYear()+"-"+("0"+(today.getMonth()+1)).slice(-2)+"-"+("0"+today.getDate()).slice(-2);
     s.entries={}; s.entries[k]=[];
     ["Alpha seminar with a long name","Beta","Gamma","Delta"].forEach(function(l,i){ [0,1,2].forEach(function(n){ s.entries[k].push({id:"lb"+i+n,label:l,cat:cat,start:i*60+n*20,end:i*60+n*20+10}); }); });
-    h.setState(s); h.openSheet(0,600,660,null);
+    h.setState(s);
+    d.getElementById("introGo").click(); w.scrollTo(0,300); var de=d.documentElement,tall=de.scrollHeight,gridTop=r(d.querySelector(".gridscroll")).top,startY=w.scrollY;
+    h.openSheet(0,600,660,null);
+    check("LB19 "+tag+" the page behind keeps its full height, its scroll position and its place on screen while the box is open",startY===300&&tall>H&&de.scrollHeight===tall&&w.scrollY===300&&Math.abs(r(d.querySelector(".gridscroll")).top-gridTop)<1,[tall,de.scrollHeight,w.scrollY,gridTop,r(d.querySelector(".gridscroll")).top].join(","));
+    h.closeSheet(); check("LB20 "+tag+" and is let go of when it closes",de.style.height===""&&w.scrollY===300,de.style.height+" / "+w.scrollY); h.openSheet(0,600,660,null);
     var sheet=d.querySelector("#scrim .sheet"),save=d.getElementById("fSave"),row=save.parentNode,head=d.getElementById("sheetTitle");
     var b=r(sheet);
-    var mid=function(){ return Math.abs((r(sheet).top+r(sheet).bottom)/2-H/2)<1; };
-    check("LB01 "+tag+" the log box is a pop-over: centered, with room to tap outside above and below, over the dimmed page",b.left===12&&b.right===W-12&&b.top>=30&&H-b.bottom>=30&&mid()&&w.getComputedStyle(d.getElementById("scrim")).backgroundColor==="rgba(22, 33, 27, 0.5)",[b.left,b.top,b.right,b.bottom].join(","));
+    check("LB01 "+tag+" the log box is a pop-over that uses the height it needs, with a strip to tap outside, the wider one below, over the dimmed page",b.left===12&&b.right===W-12&&b.top>=12&&H-b.bottom>=40&&(Math.abs(b.top-12)<1||sheet.scrollHeight<=sheet.clientHeight)&&w.getComputedStyle(d.getElementById("scrim")).backgroundColor==="rgba(22, 33, 27, 0.5)",[b.left,b.top,b.right,b.bottom].join(","));
     var chip=d.querySelector('#fChips .chip[data-cat="'+cat+'"]'),y0=r(chip).top; chip.click();
     var chip2=d.querySelector('#fChips .chip[data-cat="'+cat+'"]'),pre=d.getElementById("fPresets");
     check("LB02 "+tag+" tapping a category shows its label suggestions ABOVE the categories, without moving the category under the finger",!pre.hidden&&pre.children.length===4&&r(pre).bottom<=r(d.getElementById("fChips")).top&&r(pre).top>=r(d.getElementById("fLabel")).bottom&&Math.abs(r(chip2).top-y0)<1,"moved "+(r(chip2).top-y0)+"px, suggestions "+r(pre).height+"px");

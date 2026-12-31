@@ -407,11 +407,12 @@ button{cursor:pointer}
 /* The log box on a phone (2026-12-31, second version): a pop-over with the week dimmed behind it, so a tap outside closes it.
    The title stays at the top, Save at the bottom, only the form between them scrolls. Everything is sized so that From and To
    are visible on opening with 19 categories. The box is placed by the page (inset:0), never by the visual viewport unless the
-   keyboard is up: iPhone Chrome reports that one about 90px short while its toolbar is folded away. */
+   keyboard is up: iPhone Chrome reported that one about 90px short (see lockBodyScroll). The shadow continues the dimming past the box's own
+   edges, in case the phone still gives it less than the whole screen. More room is left below than above: that is where the thumb is. */
 @media(max-width:700px),(max-height:500px) and (pointer:coarse){   /* the second half is a phone held sideways */
-  #scrim{padding:0 12px}
-  #scrim.vv{top:0;bottom:0;height:auto;padding-top:calc(var(--vvt) + 8px);align-items:flex-start}
-  #scrim .sheet{display:flex;flex-direction:column;max-height:calc(100% - clamp(16px,12vh,96px));padding:0 14px;overflow-x:hidden;scroll-padding:52px 0 76px}
+  #scrim{padding:12px 12px 40px;box-shadow:0 0 0 160px rgba(22,33,27,.5)}
+  #scrim.vv{top:0;bottom:0;height:auto;padding:calc(var(--vvt) + 8px) 12px 0;align-items:flex-start}
+  #scrim .sheet{display:flex;flex-direction:column;max-height:100%;padding:0 14px;overflow-x:hidden;scroll-padding:52px 0 76px}
   #scrim.vv .sheet{max-height:calc(var(--vvh) - 16px)}
   #scrim .sheet>*{flex:none}
   #scrim .sheet>h2{position:sticky;top:0;z-index:1;margin:0 -14px 8px;padding:10px 14px;background:var(--paper);border-bottom:1px solid var(--ink)}
