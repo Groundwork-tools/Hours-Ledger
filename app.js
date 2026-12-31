@@ -4930,7 +4930,7 @@ document.getElementById("signinForm").addEventListener("submit",function(ev){
   }).catch(function(e){
     go.disabled=false; /* serverCall always settles (driveTimed), so the button can't stay dead */
     err.textContent=e&&e.status===401?"Wrong password.":e&&e.status===429?"Too many attempts. Try again in 15 minutes.":
-      e&&e.status===503?"The server has no password set yet.":"Couldn't reach the server. Check your connection and try again.";
+      e&&e.status===503?"The password on the server is missing or shorter than 12 characters. Set a longer one in Cloudflare.":"Couldn't reach the server. Check your connection and try again.";
   });
 });
 /* the button's connected-state text ("Sync: up to date" vs. "tap to resume
