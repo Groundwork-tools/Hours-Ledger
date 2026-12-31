@@ -3137,6 +3137,16 @@ dashboard styling.
       that. `runLogBoxPhoneTests` LB01-LB10 measure real layout in visible iframes; 16 of its 22 rows fail against the old stylesheet.
     - **Not covered:** a real iPhone (WebKit's own date and time controls, the real keyboard, touch). The other sheets (Sessions, day, close-out) keep the old frame.
 
+41. **Claude can read the ledger: a connector at `/mcp` (2026-12-31, branch `claude/project-thread-e22d99`, built on item 39, NOT deployed when written).** Asked for by Sebastian. Read-only for now: he has not been asked yet whether Claude may also write.
+    - **Three tools** (`cloud/src/ledger.js`, SELECT only): `get_week` (the figures of Export week plus close-out note and day highlights), `compare_weeks`, `search_entries`. The week arithmetic is a second copy of the app's, because app.js needs a browser; `npm run test:browser` syncs a random messy ledger through the real app and requires `get_week` to equal the app's Export week file. Change one, run that.
+    - **Same Worker, not a second one:** one address, one password, one deploy. `cloud/src/index.js` sends only the connector's own paths to it; everything else goes to `worker.js` as before. Without the `OAUTH_KV` binding the connector is off.
+    - **Sign-in is OAuth, because Claude offers personal accounts nothing else but an open server** (fixed keys are a limited beta). It uses `@cloudflare/workers-oauth-provider` rather than code of our own; `/authorize` is ours and takes the app password, under the same guess limit as the app. Only Claude's two published identities are accepted, and open registration is off, so no other app can even show the password page. The connection lasts while used, 90 days idle. Changing `APP_PASSWORD` ends it within an hour.
+    - **Claude's token does not open `/api`.** Writing would need its own scope and its own code.
+    - **Dependencies:** two server libraries plus zod, bundled by Wrangler at deploy. Nothing new reaches the browser (hard rules 2 and 3 stand).
+    - **Hard rule 4:** connecting Claude sends what it reads to Anthropic. `privacy.html` says so.
+    - **"This week" is the Copenhagen date**, fixed in `ledger.js`; the server cannot know the phone's time zone.
+    - **Tests:** `claude.test.js` (14: the whole sign-in, another app, a forged form, a stolen code, a changed password, nothing written); six protections removed one at a time, each caught. **Not covered:** the real Claude, the real database.
+
 ## Sessions design decisions
 
 Backlog 31, branch `feature/sessions` (built overnight 2026-10-22 under written instructions; NOT merged, NOT
