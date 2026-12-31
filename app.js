@@ -2093,7 +2093,7 @@ function noteLocalSave(ok){
     if(storageOK&&!storageFullWarned){
       storageFullWarned=true;
       w.textContent="Not saved on this device: this browser's storage for this site is full ("+storageUsageText()+
-        "). This change exists in memory only and will be lost if you close or reload the app. Export a copy now. If sync is on it still reaches the server.";
+        "). This change exists in memory only and will be lost if you close or reload the app. Export a copy now (under Your data). If sync is on it still reaches the server.";
       w.style.display="block";
     }
   }else if(storageFullWarned){
@@ -2800,7 +2800,7 @@ document.addEventListener("keydown",function(ev){
 
 if(!storageOK){
   var w=document.getElementById("warn");
-  w.innerHTML="This browser is blocking automatic saving. Your week is held in memory only &mdash; export a copy before closing.";
+  w.innerHTML="This browser is blocking automatic saving. Your week is held in memory only &mdash; export a copy (under Your data) before closing.";
   w.style.display="block";
 }
 
@@ -4035,7 +4035,7 @@ document.addEventListener("keydown",function(ev){
   if(ev.key!=="Enter") return;
   if(!(window.matchMedia&&window.matchMedia("(hover: hover)").matches)) return;
   var tag=ev.target.tagName;
-  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||tag==="BUTTON"||tag==="A"||ev.target.isContentEditable) return;
+  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||tag==="BUTTON"||tag==="SUMMARY"||tag==="A"||ev.target.isContentEditable) return;
   if(document.getElementById("closeoutScrim").classList.contains("on")) return;
   if(document.getElementById("dayScrim").classList.contains("on")) return;
   if(document.getElementById("sessScrim").classList.contains("on")) return;
@@ -4058,7 +4058,7 @@ document.addEventListener("keydown",function(ev){
    Keyboard use is untouched: Tab still lands on buttons and Enter/Space still activate them. */
 document.addEventListener("click",function(ev){
   if(!ev.detail) return;
-  var b=ev.target.closest&&ev.target.closest("button");
+  var b=ev.target.closest&&ev.target.closest("button,summary");
   if(!b||b.closest(".scrim")) return;
   if(document.activeElement===b) b.blur();
 });
