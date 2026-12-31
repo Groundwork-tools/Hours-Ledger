@@ -3,3 +3,8 @@
 hours-ledger*.json
 hours-ledger*.txt
 .DS_Store
+
+# server tooling, never shipped to the browser
+node_modules/
+.wrangler/
+.dev.vars
