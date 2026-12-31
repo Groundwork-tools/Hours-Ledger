@@ -43,8 +43,12 @@ async function device() {
   await page.goto(base); await page.click("#introGo");
   return { ctx, page, outside };
 }
+// "Categories" and "Your data" are folded after every load: open them the way a person does
+const unfold = async (page, id) => { if (!(await page.evaluate((i) => document.getElementById(i).open, id))) await page.click(`#${id} summary`); };
 async function signIn(d, pw = PASSWORD) {
-  await d.page.click("#connectDrive"); await d.page.fill("#signinPassword", pw); await d.page.click("#signinGo");
+  await unfold(d.page, "dataFold"); // signed out, that tap already opens the sign-in, as any tap does
+  if (!(await d.page.isVisible("#signinPassword"))) await d.page.click("#connectDrive");
+  await d.page.fill("#signinPassword", pw); await d.page.click("#signinGo");
 }
 const button = (d, text, ms = 12000) => d.page.waitForFunction((t) => document.getElementById("connectDrive").textContent === t, text, { timeout: ms });
 async function add(d, label, from = "09:00", to = "10:00") {
@@ -110,7 +114,7 @@ async function step(name, fn) {
     await wake(laptop); await has(laptop, "Answer lost"); await button(laptop, "Sync: up to date");
     const cat = await db.prepare("SELECT id, rev, data FROM records WHERE type='categories' AND data ->> 'deleted' = 0 LIMIT 1").first();
     const cookie = (await laptop.ctx.cookies()).map((c) => c.name + "=" + c.value).join("; ");
-    const rename = (page, name) => page.fill(`#cats [data-cat="${cat.id}"] .nm`, name);
+    const rename = async (page, name) => { await unfold(page, "catsFold"); await page.fill(`#cats [data-cat="${cat.id}"] .nm`, name); };
     let other;
     net.beforeWrite = async () => {
       const d = { ...JSON.parse(cat.data), name: "Laptop name", updatedAt: new Date(Date.now() + 60000).toISOString(), updatedBy: "laptop-x" };
@@ -139,7 +143,10 @@ async function step(name, fn) {
   await step("still signed in after a reload; signed out by the server, it says so, keeps the entry, and signing in sends it", async () => {
     await db.prepare("DELETE FROM logins").run(); await add(phone, "While signed out", "18:00", "19:00");
     await button(phone, "Sync: sign in again"); await has(phone, "While signed out");
-    await phone.page.click("#connectDrive"); await phone.page.fill("#signinPassword", PASSWORD); await phone.page.click("#signinGo");
+    // still folded after the reload: the heading itself says so, and a tap on it opens the sign-in
+    assert.equal(await phone.page.isVisible("#connectDrive"), false); assert.equal(await phone.page.isVisible("#statusText"), true);
+    assert.match(await phone.page.textContent("#statusText"), /sign in/i);
+    await phone.page.click("#dataFold summary"); await phone.page.fill("#signinPassword", PASSWORD); await phone.page.click("#signinGo");
     await button(phone, "Sync: up to date"); assert.equal(await stored("While signed out"), 1);
   });
   await step("moving in: a full history opened on the laptop, then the phone's slightly different copy, ends as one complete log on both", async () => {
@@ -157,7 +164,7 @@ async function step(name, fn) {
     };
     const open = async (d, file) => {
       await d.page.setInputFiles("#fileInput", file); await button(d, "Sync: disconnected after import — tap to turn on");
-      await d.page.click("#connectDrive"); await button(d, "Sync: up to date", 30000);
+      await unfold(d.page, "dataFold"); await d.page.click("#connectDrive"); await button(d, "Sync: up to date", 30000);
     };
     if (!ONLY) { // the step above signed the laptop out on the server
       await wake(laptop); await button(laptop, "Sync: sign in again"); await signIn(laptop); await button(laptop, "Sync: up to date");

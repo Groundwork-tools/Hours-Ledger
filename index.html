@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Spline+Sans+Mono:wght@300..600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=cloud4">
+<link rel="stylesheet" href="styles.css?v=fold2">
 </head>
 <body>
 <div class="wrap">
@@ -110,12 +110,16 @@
       </section>
 
       <section>
-        <div class="panel-label"><span>Categories</span><button class="ghost" id="addCat">Add</button></div>
-        <div id="cats"></div>
+        <details class="fold" id="catsFold">
+          <summary class="panel-label"><span>Categories</span></summary>
+          <div id="cats"></div>
+          <button class="ghost" id="addCat">Add category</button>
+        </details>
       </section>
 
       <section>
-        <div class="panel-label"><span>Your data</span><span class="status" id="status"><i></i><span id="statusText">Saved</span></span></div>
+        <details class="fold" id="dataFold">
+        <summary class="panel-label"><span>Your data</span><span class="status" id="status"><i></i><span id="statusText">Saved</span></span></summary>
         <div class="tools">
           <button class="ghost" id="connectDrive">Turn on sync</button>
           <button class="ghost" id="linkFile">Keep a file in sync</button>
@@ -130,6 +134,7 @@
           <button class="danger" id="clear">Clear this week</button>
           <p class="hint">Undo works on everything, including this &mdash; <b>Ctrl/&#8984; + Z</b>, or the Undo button that appears.</p>
         </div>
+        </details>
       </section>
 
       <section>
@@ -321,7 +326,7 @@
      HL_ASSET_VERSION is the release version: bump it HERE and in the styles.css
      link in <head> (selftest.html's AV tests fail if the two differ). The &t= part
      is the per-load bust and stays. */
-  var HL_ASSET_VERSION="cloud4";
+  var HL_ASSET_VERSION="fold2";
   var s=document.createElement("script");
   s.src="app.js?v="+HL_ASSET_VERSION+"&t="+Date.now();
   document.body.appendChild(s);
