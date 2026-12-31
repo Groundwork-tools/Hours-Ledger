@@ -40,7 +40,7 @@ var allResults=[];
    EXPECTED_MIN_ROWS is the row count of the last green full run: raise it in
    the same commit that adds tests. Deleting tests on purpose means lowering
    it on purpose - that is the point. */
-var EXPECTED_MIN_ROWS=1991;
+var EXPECTED_MIN_ROWS=2003;
 var finished=false;
 function renderResults(){
   var failing=allResults.filter(function(r){ return !r.pass; }).length;
@@ -9402,8 +9402,8 @@ function runSaveFooterTests(){
     check("SB02 the entry sheet's actions row is sticky to the bottom of the sheet",cs.position==="sticky"&&cs.bottom==="0px",cs.position+" / "+cs.bottom);
     check("SB03 it has an opaque paper background, so scrolled content never shows through",cs.backgroundColor==="rgb(250, 250, 247)",cs.backgroundColor);
     check("SB04 square corners, no shadow",cs.borderTopLeftRadius==="0px"&&cs.boxShadow==="none",cs.borderTopLeftRadius+" / "+cs.boxShadow);
-    check("SB05 the sheet itself is still the scroll container (overflow auto) and still limited in height (92vh, or the full screen on a phone)",
-      w.getComputedStyle(row.closest(".sheet")).overflowY==="auto"&&(w.getComputedStyle(row.closest(".sheet")).maxHeight!=="none"||w.getComputedStyle(row.closest(".sheet")).height==="100%"),w.getComputedStyle(row.closest(".sheet")).overflowY);
+    check("SB05 the sheet itself is still the scroll container (overflow auto) and still limited in height ",
+      w.getComputedStyle(row.closest(".sheet")).overflowY==="auto"&&w.getComputedStyle(row.closest(".sheet")).maxHeight!=="none",w.getComputedStyle(row.closest(".sheet")).overflowY);
     var others=[].slice.call(d.querySelectorAll(".sheet-actions")).filter(function(e){ return e!==row; });
     check("SB06 no other sheet's actions row became sticky (intro, close-out, day sheets unchanged)",others.length>=3&&others.every(function(e){ return w.getComputedStyle(e).position!=="sticky"; }),others.length+" others");
   }).then(function(){ return results; });
@@ -9423,26 +9423,30 @@ function runVisualViewportTests(){
     var fit=h.applyVisualViewportFit;
     check("VV01 the fit function exists",typeof fit==="function");
     if(typeof fit!=="function") return;
+    f.el.style.cssText="display:block;position:fixed;left:0;top:0;border:0;width:390px;height:760px";   /* a phone-sized page: the fit compares with its height */
     function cs(el){ return w.getComputedStyle(el); }
     scrim.classList.add("on");
     /* keyboard up on a phone: visual viewport 420px tall, panned 30px */
     var r=fit({height:420,offsetTop:30,scale:1},true);
     check("VV02 touch + sheet open + keyboard: applied",r===true&&scrim.classList.contains("vv"),String(r));
-    /* this hidden frame is 0px wide, so the phone rules apply: the scrim keeps covering the page and the SHEET follows the visual viewport */
-    check("VV03 phone: the scrim still covers the whole screen and pads down to the visual viewport's top",cs(scrim).top==="0px"&&cs(scrim).bottom==="0px"&&cs(scrim).paddingTop==="30px",cs(scrim).top+" / "+cs(scrim).bottom+" / "+cs(scrim).paddingTop);
-    check("VV04 phone: the sheet is exactly as tall as the visual viewport",cs(sheet).height==="420px",cs(sheet).height);
+    /* phone rules: the scrim keeps covering (and dimming) the page, the BOX moves into what the keyboard leaves */
+    check("VV03 phone: the scrim still covers the whole screen, and the box starts 8px below the visual viewport's top",scrim.getBoundingClientRect().height===760&&sheet.getBoundingClientRect().top===38,scrim.getBoundingClientRect().height+" / "+sheet.getBoundingClientRect().top);
+    check("VV04 phone: the box is capped to end 8px above the keyboard",cs(sheet).maxHeight==="404px"&&sheet.getBoundingClientRect().bottom<=30+420-8+1,cs(sheet).maxHeight+" / "+sheet.getBoundingClientRect().bottom);
     var sa=d.querySelector("#scrim .sheet-actions");
     check("VV05 the Save row is still the sticky row of the entry sheet",cs(sa).position==="sticky");
     /* the keyboard goes away: a new reading replaces the old one */
-    fit({height:700,offsetTop:0,scale:1},true);
-    check("VV06 a new reading updates the size (700px visual viewport -> 700px sheet)",cs(sheet).height==="700px"&&cs(scrim).paddingTop==="0px",cs(sheet).height+" / "+cs(scrim).paddingTop);
+    fit({height:500,offsetTop:0,scale:1},true);
+    check("VV06 a new reading updates the size",scrim.classList.contains("vv")&&cs(sheet).maxHeight==="484px",cs(sheet).maxHeight);
+    /* Sebastian's iPhone, 2026-12-31: toolbar folded away, no keyboard, visual viewport ~90px short of the page -> an empty strip under Save */
+    check("VV06b a visual viewport only 91px shorter than the page is a folded toolbar, not a keyboard: not applied and cleared",fit({height:669,offsetTop:0,scale:1},true)===false&&!scrim.classList.contains("vv")&&scrim.style.getPropertyValue("--vvh")==="",scrim.className);
+    check("VV06c the smallest real phone keyboard still counts",fit({height:760-216,offsetTop:0,scale:1},true)===true);
     /* desktop and other non-applying cases leave everything as it was */
     check("VV07 desktop (not a coarse pointer): not applied and cleared",fit({height:420,offsetTop:0,scale:1},false)===false&&!scrim.classList.contains("vv"));
     fit({height:420,offsetTop:0,scale:1},true);
     check("VV08 pinch-zoomed (scale 1.5): not applied and cleared",fit({height:420,offsetTop:0,scale:1.5},true)===false&&!scrim.classList.contains("vv"));
     fit({height:420,offsetTop:0,scale:1},true);
     check("VV09 no visualViewport (older browser): not applied and cleared",fit(null,true)===false&&!scrim.classList.contains("vv"));
-    check("VV10 cleared state restores the original CSS (inset 0, sheet fills the scrim again)",cs(scrim).top==="0px"&&cs(scrim).paddingTop==="0px"&&cs(sheet).height==="100%",cs(scrim).paddingTop+" / "+cs(sheet).height);
+    check("VV10 cleared state restores the normal box (centered, not at the top)",cs(scrim).paddingTop==="0px"&&cs(scrim).alignItems==="center",cs(scrim).paddingTop+" / "+cs(scrim).alignItems);
     fit({height:420,offsetTop:0,scale:1},true);
     scrim.classList.remove("on");
     check("VV11 a reading arriving after the sheet closed is not applied (the class is cleared)",fit({height:420,offsetTop:0,scale:1},true)===false&&!scrim.classList.contains("vv"));
@@ -9539,25 +9543,62 @@ function runLogBoxPhoneTests(){
     h.setState(s); h.openSheet(0,600,660,null);
     var sheet=d.querySelector("#scrim .sheet"),save=d.getElementById("fSave"),row=save.parentNode,head=d.getElementById("sheetTitle");
     var b=r(sheet);
-    check("LB01 "+tag+" the log box fills the screen edge to edge",b.left===0&&b.top===0&&b.width===W&&b.height===H,[b.left,b.top,b.width,b.height].join(","));
+    var mid=function(){ return Math.abs((r(sheet).top+r(sheet).bottom)/2-H/2)<1; };
+    check("LB01 "+tag+" the log box is a pop-over: centered, with room to tap outside above and below, over the dimmed page",b.left===12&&b.right===W-12&&b.top>=30&&H-b.bottom>=30&&mid()&&w.getComputedStyle(d.getElementById("scrim")).backgroundColor==="rgba(22, 33, 27, 0.5)",[b.left,b.top,b.right,b.bottom].join(","));
     var chip=d.querySelector('#fChips .chip[data-cat="'+cat+'"]'),y0=r(chip).top; chip.click();
     var chip2=d.querySelector('#fChips .chip[data-cat="'+cat+'"]'),pre=d.getElementById("fPresets");
-    check("LB02 "+tag+" tapping a category shows its label suggestions without moving the category under the finger",!pre.hidden&&r(pre).height>0&&Math.abs(r(chip2).top-y0)<1,"moved "+(r(chip2).top-y0)+"px, suggestions "+r(pre).height+"px");
+    check("LB02 "+tag+" tapping a category shows its label suggestions ABOVE the categories, without moving the category under the finger",!pre.hidden&&pre.children.length===4&&r(pre).bottom<=r(d.getElementById("fChips")).top&&r(pre).top>=r(d.getElementById("fLabel")).bottom&&Math.abs(r(chip2).top-y0)<1,"moved "+(r(chip2).top-y0)+"px, suggestions "+r(pre).height+"px");
     d.getElementById("fBreakToggle").click(); d.getElementById("addBreakRow").click();
-    check("LB03 "+tag+" nothing scrolls sideways, breaks included",sheet.scrollWidth<=sheet.clientWidth&&[].every.call(sheet.querySelectorAll("input,button"),function(e){ return !e.offsetParent||r(e).right<=W; }),sheet.scrollWidth+" in "+sheet.clientWidth);
+    check("LB03 "+tag+" nothing scrolls sideways, breaks included",sheet.scrollWidth<=sheet.clientWidth&&[].every.call(sheet.querySelectorAll("input,button"),function(e){ return !e.offsetParent||e.closest("#fPresets")||r(e).right<=W-12; }),sheet.scrollWidth+" in "+sheet.clientWidth);
     [0,150,99999].forEach(function(y){ sheet.scrollTop=y;
-      check("LB04 "+tag+" scrolled "+y+": title at the top, Save row at the very bottom, no strip of form under it",Math.abs(r(head).top)<1&&Math.abs(r(row).bottom-H)<1,r(head).top+" / "+r(row).bottom); });
+      check("LB04 "+tag+" scrolled "+y+": title at the top of the box, Save row at its very bottom, no strip under it",Math.abs(r(head).top-r(sheet).top-1)<1&&Math.abs(r(row).bottom-r(sheet).bottom+1)<1,r(head).top+" / "+r(row).bottom); });
     check("LB05 "+tag+" the last field is reachable above the Save row",r(d.getElementById("fRepeat")).bottom<=r(row).top+1,r(d.getElementById("fRepeat")).bottom+" / "+r(row).top);
-    var small=[].filter.call(sheet.querySelectorAll("button,.breaktoggle,input:not([type=checkbox])"),function(e){ return e.offsetParent&&r(e).height<40; });
-    check("LB06 "+tag+" every control is at least 40px tall",small.length===0,small.map(function(e){ return (e.id||e.className||e.textContent)+" "+r(e).height; }).join(", "));
+    var small=[].filter.call(sheet.querySelectorAll("button,.breaktoggle,input:not([type=checkbox])"),function(e){ return e.offsetParent&&r(e).height<(e.className==="chip"?36:40); });
+    check("LB06 "+tag+" every control is at least 40px tall (category chips 36)",small.length===0,small.map(function(e){ return (e.id||e.className||e.textContent)+" "+r(e).height; }).join(", "));
     h.applyVisualViewportFit({height:H-280,offsetTop:20,scale:1},true); sheet.scrollTop=0;
-    check("LB07 "+tag+" keyboard up: Save ends exactly at the keyboard and the page behind stays covered",Math.abs(r(row).bottom-(H-260))<1&&r(d.getElementById("scrim")).height===H&&w.getComputedStyle(d.getElementById("scrim")).backgroundColor==="rgb(250, 250, 247)",r(row).bottom+" / "+r(d.getElementById("scrim")).height);
+    check("LB07 "+tag+" keyboard up: Save ends just above the keyboard",r(row).bottom<=H-260-8&&r(row).bottom>H-260-8-60&&r(d.getElementById("scrim")).height===H,r(row).bottom+" / "+(H-260));
     h.closeSheet(); h.openSheet(0,0,10,"lb00");
     var del=d.getElementById("fDelete");
     check("LB08 "+tag+" editing: Save, Cancel and Delete fit in one row",!del.hidden&&r(del).right<=W&&Math.abs(r(del).top+r(del).height/2-r(save).top-r(save).height/2)<2,r(del).right);
     h.closeSheet();
   }); }
-  return phone(320,568).then(function(){ return phone(390,760); }).then(function(){ return at(1000,560,function(d,h,w,tag){
+  /* Sebastian's 19 categories: From and To must be readable without scrolling, also with the browser's bars showing (670) */
+  function opening(W,H){ return at(W,H,function(d,h,w,tag){
+    var s=h.getState();
+    s.categories=["Work","Side projects","Training","People","Sleep","Drift","Journal","Reading","Breakfast / Lunch / Dinner","Prep for bed (Reading / Journal)","Baking","Transport","Errands / Shower","Girlfriend","Walk","School","Meditate","Self-discovery","Leisure","Hobby"].map(function(n,i){ return {id:"k"+i,name:n,color:"#27864F"}; });
+    h.setState(s); h.openSheet(0,600,660,null);
+    var row=d.querySelector("#scrim .sheet-actions").getBoundingClientRect(),from=d.getElementById("fStart").getBoundingClientRect(),to=d.getElementById("fEnd").getBoundingClientRect(),day=d.getElementById("fDay").getBoundingClientRect();
+    check("LB11 "+tag+" 19 categories: date, From and To are on one line and fully visible on opening",from.bottom<=row.top&&to.bottom<=row.top&&day.top===from.top&&from.top===to.top,to.bottom+" above "+row.top);
+    h.closeSheet();
+  }); }
+  /* a tap outside closes the box; what was filled in can be brought back */
+  function outside(){ return at(390,760,function(d,h,w,tag){
+    var scrim=d.getElementById("scrim"),toast=d.getElementById("toast"),btn=d.getElementById("toastUndo"),label=d.getElementById("fLabel");
+    function tap(){ ["mousedown","mouseup","click"].forEach(function(t){ scrim.dispatchEvent(new w.MouseEvent(t,{bubbles:true})); }); }
+    function open(){ return scrim.classList.contains("on"); }
+    function n(){ var e=h.getState().entries; return Object.keys(e).reduce(function(a,k){ return a+e[k].length; },0); }
+    h.openSheet(0,600,660,null); tap();
+    check("LB12 "+tag+" nothing filled in: a tap outside closes the box without a message",!open()&&!toast.classList.contains("on"));
+    var n0=n();
+    h.openSheet(0,600,660,null); label.value="Typed by hand"; label.dispatchEvent(new w.Event("input",{bubbles:true})); d.getElementById("fChips").children[1].click(); d.getElementById("fEnd").value="11:35"; d.getElementById("fRepeat").children[3].click(); d.getElementById("fBreakToggle").click(); d.querySelector("#breakRows .bstart").value="10:10";
+    tap();
+    check("LB13 "+tag+" filled in: a tap outside closes it, saves nothing, and offers it back",!open()&&n()===n0&&toast.classList.contains("on")&&btn.textContent==="Bring back"&&!btn.hidden,d.getElementById("toastText").textContent+" / "+btn.textContent);
+    d.getElementById("next").click();
+    btn.click();
+    check("LB14 "+tag+" Bring back restores text, category, time, weekdays and break",open()&&label.value==="Typed by hand"&&d.getElementById("fChips").children[1].getAttribute("aria-pressed")==="true"&&d.getElementById("fEnd").value==="11:35"&&d.getElementById("fRepeat").children[3].getAttribute("aria-pressed")==="true"&&d.querySelector("#breakRows .bstart").value==="10:10"&&!toast.classList.contains("on"),label.value+" / "+d.getElementById("fEnd").value);
+    d.getElementById("fBreakToggle").click(); d.getElementById("fSave").click();
+    var e=h.getState().entries,day=d.getElementById("fDay").value;
+    check("LB15 "+tag+" ...and it saves on the days first chosen, even after paging to another week",!open()&&n()===n0+2&&(e[day]||[]).some(function(x){ return x.label==="Typed by hand"&&x.end===695; }),Object.keys(e).join(","));
+    var id=e[day].filter(function(x){ return x.label==="Typed by hand"; })[0].id;
+    h.openSheet(0,600,695,id); label.value="Edited"; tap(); btn.click(); d.getElementById("fSave").click();
+    e=h.getState().entries;
+    check("LB16 "+tag+" an edit brought back still changes that entry instead of adding one",n()===n0+2&&e[day].some(function(x){ return x.label==="Edited"; })&&!e[day].some(function(x){ return x.label==="Typed by hand"; }),n()+" / "+n0);
+    h.openSheet(0,600,660,null); label.value="x"; d.getElementById("fCancel").click();
+    check("LB17 "+tag+" Cancel closes for good: no offer",!open()&&!toast.classList.contains("on"));
+    h.showToast("t",true);
+    check("LB18 "+tag+" the next ordinary toast says Undo again",btn.textContent==="Undo",btn.textContent);
+  }); }
+  return phone(320,568).then(function(){ return phone(390,760); }).then(function(){ return opening(393,761); }).then(function(){ return opening(393,670); }).then(function(){ return opening(375,667); }).then(outside).then(function(){ return at(1000,560,function(d,h,w,tag){
     h.openSheet(0,600,660,null);
     var sheet=d.querySelector("#scrim .sheet"),row=d.querySelector("#scrim .sheet-actions"),b=sheet.getBoundingClientRect();
     d.getElementById("fBreakToggle").click(); sheet.scrollTop=30; b=sheet.getBoundingClientRect();

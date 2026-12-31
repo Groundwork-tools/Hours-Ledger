@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Spline+Sans+Mono:wght@300..600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=color2">
+<link rel="stylesheet" href="styles.css?v=logbox3">
 </head>
 <body>
 <div class="wrap">
@@ -177,13 +177,15 @@
       <label>Category <span style="text-transform:none;letter-spacing:0">(optional)</span></label>
       <div class="chips" id="fChips"></div>
     </div>
-    <div class="field">
-      <label for="fDay">Date</label>
-      <input type="date" id="fDay">
-    </div>
-    <div class="two">
-      <div class="field"><label for="fStart">From</label><input type="time" id="fStart" step="300"></div>
-      <div class="field"><label for="fEnd">To</label><input type="time" id="fEnd" step="300"></div>
+    <div class="when">
+      <div class="field">
+        <label for="fDay">Date</label>
+        <input type="date" id="fDay">
+      </div>
+      <div class="two">
+        <div class="field"><label for="fStart">From</label><input type="time" id="fStart" step="300"></div>
+        <div class="field"><label for="fEnd">To</label><input type="time" id="fEnd" step="300"></div>
+      </div>
     </div>
     <div class="field">
       <label class="breaktoggle"><input type="checkbox" id="fBreakToggle"> Add a break</label>
@@ -326,7 +328,7 @@
      HL_ASSET_VERSION is the release version: bump it HERE and in the styles.css
      link in <head> (selftest.html's AV tests fail if the two differ). The &t= part
      is the per-load bust and stays. */
-  var HL_ASSET_VERSION="color2";
+  var HL_ASSET_VERSION="logbox3";
   var s=document.createElement("script");
   s.src="app.js?v="+HL_ASSET_VERSION+"&t="+Date.now();
   document.body.appendChild(s);

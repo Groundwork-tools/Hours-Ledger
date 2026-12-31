@@ -2719,11 +2719,15 @@ function redo(){
 }
 
 var toastTimer=null, toastCollapseTimer=null, toastExpiresAt=0;
-function showToast(text,withUndo){
+/* withUndo shows the button: Undo, or another action when a label and a function are given */
+var toastAction=null;
+function showToast(text,withUndo,actionLabel,action){
   var t=document.getElementById("toast");
   document.getElementById("toastText").textContent=text;
   document.getElementById("toastText").hidden=false;
   document.getElementById("toastUndo").hidden=!withUndo;
+  document.getElementById("toastUndo").textContent=actionLabel||"Undo";
+  toastAction=action||undo;
   t.classList.add("on");
   var ms=withUndo?14000:4000;
   toastExpiresAt=Date.now()+ms;
@@ -2749,7 +2753,7 @@ document.addEventListener("visibilitychange",function(){
 });
 document.getElementById("toastUndo").addEventListener("click",function(){
   hideToast();
-  undo();
+  toastAction();
 });
 document.addEventListener("keydown",function(ev){
   var k=ev.key.toLowerCase();
@@ -3552,6 +3556,32 @@ function paintPresets(){
     return '<button type="button" data-label="'+escapeHtml(l)+'" title="'+escapeHtml(l)+'">'+escapeHtml(l)+"</button>";
   }).join("");
   el.hidden=!list.length;
+  /* a phone keeps this line in place when there is nothing to suggest (styles.css), and says why it is empty */
+  el.dataset.hint=c?"No recents in this category":"Pick a category to see recents";
+  el.scrollLeft=0;
+}
+
+/* What the form holds, as text. A tap outside the box closes it; if that differs from what the box opened with, the person had
+   filled something in, so a toast offers it back. Nothing is stored: closing only hides the form, so its fields still hold
+   everything until the next openSheet(). */
+var sheetOpenedAs="", sheetWeek=null;
+function sheetContent(){
+  return JSON.stringify([chosenCat].concat([].map.call(scrim.querySelectorAll("input"),function(i){ return i.type==="checkbox"?i.checked:i.value; }),
+    [].map.call(document.querySelectorAll("#fRepeat button"),function(b){ return b.getAttribute("aria-pressed"); })));
+}
+function closeSheetFromOutside(){
+  var id=editing, filled=sheetContent()!==sheetOpenedAs;
+  closeSheet();
+  if(filled) showToast("Entry not saved",true,"Bring back",function(){ reopenSheet(id); });
+}
+function reopenSheet(id){
+  /* the weekday buttons mean the week the box was opened in */
+  if(iso(weekStart)!==iso(sheetWeek)){ weekStart=sheetWeek; render(); }
+  editing=id;
+  paintChips();
+  scrim.classList.add("on");
+  lockBodyScroll();
+  fitSheetToVisualViewport();
 }
 
 function openSheet(dayIdx,start,end,entryId){
@@ -3583,6 +3613,7 @@ function openSheet(dayIdx,start,end,entryId){
     return '<button data-d="'+i+'" aria-pressed="'+(i===dayIdx)+'">'+n+"</button>";
   }).join("");
   fDaySyncedIdx=dayIdx;
+  sheetOpenedAs=sheetContent(); sheetWeek=weekStart;
 
   /* always reset to the top, not just on a fresh page load - nothing else
      in this function resets .sheet's own scroll position, and unlike every
@@ -3615,11 +3646,14 @@ function closeSheet(){ scrim.classList.remove("on"); applyVisualViewportFit(null
    places the scrim at the visual viewport's top with its height and caps the sheet inside it. Applied only for: the entry sheet
    open, a coarse pointer (a phone or tablet), no pinch zoom (scale > 1 makes visualViewport.height the zoomed-in window, not the
    keyboard-free area), and a visualViewport that exists. Otherwise it removes .vv, so desktop and every other case keep exactly
-   the previous CSS. No flag and no timer: each call recomputes from the current reading, and closeSheet clears it, so there is
+   the previous CSS. It also needs the visual viewport to be at least KEYBOARD_MIN_PX shorter than the page: iPhone Chrome reports
+   it about 90px short with no keyboard at all while its toolbar is folded away, which left an empty strip under Save (Sebastian's
+   screenshots, 2026-12-31). No keyboard is that small. No flag and no timer: each call recomputes from the current reading, and closeSheet clears it, so there is
    nothing to get stuck (hard rule 9). vv and coarse are parameters so a test can drive it without a real keyboard. */
+var KEYBOARD_MIN_PX=150;
 function applyVisualViewportFit(vv,coarse){
-  if(!vv||!coarse||!scrim.classList.contains("on")||(vv.scale&&vv.scale>1.01)){
-    scrim.classList.remove("vv");
+  scrim.classList.remove("vv");   /* first, so the height read below is the page's and not the one set last time */
+  if(!vv||!coarse||!scrim.classList.contains("on")||(vv.scale&&vv.scale>1.01)||scrim.clientHeight-vv.height<KEYBOARD_MIN_PX){
     scrim.style.removeProperty("--vvh"); scrim.style.removeProperty("--vvt");
     return false;
   }
@@ -3955,7 +3989,7 @@ function wireOutsideClose(scrimEl,closeFn){
     pressed=false;
   });
 }
-wireOutsideClose(scrim,closeSheet);
+wireOutsideClose(scrim,closeSheetFromOutside);
 wireScrimTouchBlock(scrim);
 /* Enter does two jobs, gated so they can never both fire from one keypress:
    with the sheet open it saves and closes (unchanged from before); with
@@ -5567,6 +5601,7 @@ if(TEST_MODE){
     setSyncRetryDelaysForTest:function(a){ syncRetryDelays=a; },
     getSyncRetryCount:function(){ return syncRetryCount; },
     applyVisualViewportFit:applyVisualViewportFit,
+    showToast:showToast,
     closeSheet:closeSheet,
     openSheet:openSheet,
     getDriveAbortCount:function(){ return TEST_MODE_DRIVE_ABORTS; },

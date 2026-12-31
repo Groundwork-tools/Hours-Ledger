@@ -259,7 +259,7 @@ Push to `main`. GitHub Pages redeploys automatically, usually within a minute or
 two, and caches for up to ten. There is nothing else to run.
 
 **Release version (`HL_ASSET_VERSION`, added 2026-10-27).** `index.html` carries one release
-string, currently `color2`, in two places that must be equal: the `var HL_ASSET_VERSION`
+string, currently `logbox3`, in two places that must be equal: the `var HL_ASSET_VERSION`
 in the bootstrap script at the bottom (it builds `app.js?v=<version>&t=<Date.now()>`) and
 the `styles.css?v=<version>` link in `<head>`. **On every release that changes `styles.css`
 or `app.js`, bump both** (e.g. `logbox2`, or a date such as `2026-11-03a`), in the same
@@ -3122,19 +3122,20 @@ dashboard styling.
     - **Tests.** `cd cloud && npm install && npm test` (server against a local D1, 15) and `npm run test:browser` (the real app in two browsers against the real server, 14: offline, lost answer, simultaneous edits, undo, signed out). `selftest.html` 1949 rows with backlog 40 merged in; the 27 fewer than before tested Google's sign-in window, which is gone.
     - **Not covered:** a real phone, the real Cloudflare database, whether the login survives weeks on an iPhone. Two tabs of one browser still share one device id, so a stale tab can win over the other tab's edit (unchanged from Drive).
 
-40. **The log box on a phone is a full screen, not a floating frame (2026-12-31, from pull request 1; Sebastian confirmed it on their phone the same day).** Sebastian: the log box is very buggy on
-    phone, redo its borders and frames so it fits the screen; the rest of the design stays (two rounds of new looks were mocked up and turned down).
-    - **Found by measuring at 320, 375 and 390 px (Chromium, 19 categories):** tapping a category pushed the category chips 150-184 px down, because the label
-      suggestions appeared above them; the centered frame changed height and so moved with its content; the form scrolled past in a 20 px strip UNDER the Save
-      row (sticky stops at the sheet's padding edge; desktop had it too); From/To ran 22 px past the frame at 320 px; with the keyboard-sized frame the week grid
-      showed below it; category, weekday, break and Cancel buttons were 16-36 px tall.
-    - **Decided:** at 700 px and below (and a phone held sideways) the box covers the screen: title fixed on top with an ink rule, Save row fixed at the bottom,
-      only the form between scrolls. No outer border, no page behind. **Suggestions sit BELOW the categories there** (CSS order only; desktop keeps them under
-      the field). Every control is at least 40 px tall. CSS plus two class names; `app.js` is unchanged.
-    - **Cost:** the form is longer (more scrolling with many categories), and tapping outside to close is gone on phones because there is no outside: Cancel closes.
-    - **Changes backlog 37:** on phones the scrim stays full screen and the SHEET follows the visual viewport (`#scrim.vv`), VV03/04/06/10 and SB05 were rewritten for
-      that. `runLogBoxPhoneTests` LB01-LB10 measure real layout in visible iframes; 16 of its 22 rows fail against the old stylesheet.
-    - **Not covered by the suite:** WebKit's own date and time controls, the real keyboard, touch. The other sheets (Sessions, day, close-out) keep the old frame.
+40. **The log box on a phone is a pop-over that fits the screen (2026-12-31, second version).** Sebastian called the old floating frame very buggy, so it first became
+    a full screen; after using that the same day they asked for the pop-over back: the week visible behind it, a tap outside to close it, recents above the categories
+    and the times visible on opening. **Decided by Sebastian: pop-over, recents above.** Do not go back to full screen or to recents below.
+    - **What the first version was right about is kept:** title fixed on top, Save row fixed at the bottom, only the form between them scrolls, nothing past the edge.
+    - **Recents are one line that is always there and swipes sideways.** Wrapped rows above the categories pushed them down by up to 184 px as one was tapped; a line of
+      fixed height cannot. When it is empty it says why. Cost: more than two or three recents need a swipe.
+    - **Date, From and To share one line** and category buttons are 36 px tall (other controls 40+), so all three are visible on opening with 20 categories at 393x670 and up. On a
+      phone narrower than 375 px the date has its own line and the times need a scroll.
+    - **The empty strip under Save on the iPhone:** the box was sized by `visualViewport`, which iPhone Chrome reported about 90 px short with no keyboard (measured from the
+      screenshot). It is now used only when it is at least `KEYBOARD_MIN_PX` (150) shorter than the page, i.e. when a keyboard is up.
+    - **A tap outside no longer loses a half-filled entry:** if anything changed since the box opened, a toast offers "Bring back" for 14 s, on the laptop too. The hidden
+      form keeps its values, so nothing new is stored. Cancel and Escape close for good.
+    - `runLogBoxPhoneTests` LB01-LB18 and `runVisualViewportTests`. **Not covered by the suite:** WebKit's own date and time controls, the real keyboard, touch. The other
+      sheets (Sessions, day, close-out) keep the old frame.
 
 41. **Claude can read the ledger: a connector at `/mcp` (2026-12-31, branch `claude/project-thread-e22d99`, built on item 39; live since 2026-12-31).** Asked for by Sebastian. **DECIDED by Sebastian 2026-12-31: Claude stays read-only here.** Why: the weekly audit only needs reading, and writing would need its own code and an undo. Checked with real use: the week of 2026-11-30 went through `export_week` into Life Hub and all 154 entries matched.
     - **Four tools** (`cloud/src/ledger.js`, SELECT only): `get_week` (the figures of Export week plus close-out note and day highlights), `compare_weeks`, `search_entries`. The week arithmetic is a second copy of the app's, because app.js needs a browser; `npm run test:browser` syncs a random messy ledger through the real app and requires `get_week` to equal the app's Export week file. Change one, run that.
