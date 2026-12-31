@@ -6,6 +6,8 @@
   "main": "cloud/src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "hours-ledger", "migrations_dir": "cloud/migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "hours-ledger", "database_id": "e2ffb6d7-e9d2-472c-8334-bb6c8f8bd3f1", "migrations_dir": "cloud/migrations" }],
+  // Previews of other branches get no database on purpose: only the live address may touch the real one.
+  "previews": {},
   "observability": { "enabled": true }
 }
