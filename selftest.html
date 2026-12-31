@@ -40,7 +40,7 @@ var allResults=[];
    EXPECTED_MIN_ROWS is the row count of the last green full run: raise it in
    the same commit that adds tests. Deleting tests on purpose means lowering
    it on purpose - that is the point. */
-var EXPECTED_MIN_ROWS=1949;
+var EXPECTED_MIN_ROWS=1979;
 var finished=false;
 function renderResults(){
   var failing=allResults.filter(function(r){ return !r.pass; }).length;
@@ -2767,6 +2767,7 @@ function runAsyncTests(H,d){
     .then(function(r){ return runSaveFooterTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runVisualViewportTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runLogBoxPhoneTests().then(function(more){ return r.concat(more); }); })
+    .then(function(r){ return runFoldTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runQuotaSaveFailureTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runUndoCapTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runQuotaProbeTests().then(function(more){ return r.concat(more); }); })
@@ -5362,6 +5363,7 @@ function runSuggestionTests(){
             var C={tw:R("thisweek"),rv:R("reviewToggle"),ss:R("sessionsBtn"),co:R("closeoutBtn"),pv:R("prev")};
             check(tag+" RS24o WEEKS WITH 'Close out last week': still one row ("+[C.pv,C.tw,C.co,C.rv,C.ss].map(function(r){ return Math.round(cy(r)); }).join(", ")+") and nothing scrolls sideways",[C.tw,C.co,C.rv,C.ss].every(function(r){ return Math.abs(cy(r)-cy(C.pv))<=4; })&&d.documentElement.scrollWidth<=w.innerWidth+1);
           }
+          var df=d.getElementById("dataFold"); if(df) df.open=true;   /* the section starts folded (backlog 41); these widths are for the open one */
           var tb=Array.prototype.slice.call(d.querySelectorAll(".tools button"));
           check(tag+" RS24s the Your-data buttons keep their words inside their boxes (found at 360 px: seven buttons squeezed into one row, words overlapping): each is at least 110 px wide and its text fits",tb.length===7&&tb.every(function(b){ return b.getBoundingClientRect().width>=110&&b.scrollWidth<=b.clientWidth+1; }),tb.map(function(b){ return Math.round(b.getBoundingClientRect().width)+"/"+b.scrollWidth; }).join(" "));
           var cs0=w.getComputedStyle(ss);
@@ -9448,6 +9450,58 @@ function runVisualViewportTests(){
       h.closeSheet(); }
     else check("VV15 openSheet hook exists",false);
   }).then(function(){ return results; });
+}
+
+/* ---------------------------------------------------------------------
+   "Categories" and "Your data" start folded (backlog 41). Visible iframes, measured layout in Blink; not WebKit, not real touch. */
+function runFoldTests(){
+  var results=[];
+  function check(name,cond,observed){ results.push({name:name+(observed!==undefined?"  [observed: "+observed+"]":""),pass:!!cond}); }
+  function at(W,fn){
+    return freshSandbox(true).then(function(f){
+      f.el.style.cssText="display:block;position:fixed;left:0;top:0;border:0;width:"+W+"px;height:800px";
+      return new Promise(function(res){ setTimeout(res,60); }).then(function(){
+        try{ fn(f.d,f.H,f.el.contentWindow,"@"+W); }catch(e){ check("FO @"+W+" threw: "+(e&&e.message||e),false); }
+        finally{ if(f.el.parentNode) f.el.parentNode.removeChild(f.el); }
+      });
+    });
+  }
+  function run(d,h,w,tag){
+    var g=d.getElementById("introGo"); if(g) g.click();
+    var cf=d.getElementById("catsFold"),df=d.getElementById("dataFold");
+    check("FO01 "+tag+" both sections are fold-outs",!!cf&&!!df&&cf.tagName==="DETAILS"&&df.tagName==="DETAILS");
+    if(!cf||!df) return;
+    var cs=cf.querySelector("summary"),ds=df.querySelector("summary");
+    function seen(id){ var e=d.getElementById(id); return e.checkVisibility?e.checkVisibility():e.getClientRects().length>0; }
+    var inData=["connectDrive","linkFile","save","exportWeek","load","range","print","dataHint","clear"];
+    check("FO02 "+tag+" both start folded: no category row, no Add, no data button is visible",!cf.open&&!df.open&&!seen("cats")&&!seen("addCat")&&!inData.some(seen));
+    check("FO03 "+tag+" folded, the headings still show, and so does the save and sync status",cs.getBoundingClientRect().height>0&&seen("statusText")&&d.getElementById("statusText").textContent!=="",d.getElementById("statusText").textContent);
+    check("FO04 "+tag+" each heading is at least 44 px tall",cs.getBoundingClientRect().height>=44&&ds.getBoundingClientRect().height>=44,cs.getBoundingClientRect().height+" / "+ds.getBoundingClientRect().height);
+    check("FO05 "+tag+" the heading says it opens: + when folded",/\+/.test(w.getComputedStyle(cs,"::after").content)&&/\+/.test(w.getComputedStyle(ds,"::after").content));
+    d.getElementById("statusText").textContent="Sync failed (no connection) \u2014 press the Sync button to try again";
+    var row=ds.getBoundingClientRect(),st=d.getElementById("status").getBoundingClientRect();
+    check("FO06 "+tag+" the longest status stays inside the heading and the page does not scroll sideways",st.right<=row.right&&st.left>=row.left&&d.documentElement.scrollWidth<=w.innerWidth+1,Math.round(st.left)+"-"+Math.round(st.right)+" in "+Math.round(row.left)+"-"+Math.round(row.right));
+    h.showDriveReconnectNeeded();
+    check("FO14 "+tag+" signed out with nothing waiting to sync: the folded heading says to sign in, in the warning state",!df.open&&seen("statusText")&&/sign in/i.test(d.getElementById("statusText").textContent)&&d.getElementById("status").classList.contains("stale"),d.getElementById("statusText").textContent);
+    cs.click();
+    check("FO07 "+tag+" a click opens Categories only",cf.open&&!df.open&&seen("cats")&&seen("addCat"));
+    var n=h.getState().categories.length; d.getElementById("addCat").click();
+    check("FO08 "+tag+" Add adds a category, puts the cursor in its name and leaves the section open",h.getState().categories.length===n+1&&cf.open&&d.activeElement===d.querySelector("#cats .cat:last-child .nm"));
+    h.render(); h.flushPendingRenderForTest&&h.flushPendingRenderForTest();
+    check("FO09 "+tag+" a redraw (a sync, an undo) does not fold it again",cf.open);
+    ds.click();
+    check("FO10 "+tag+" a click opens Your data, all nine parts, and Categories stays open",df.open&&cf.open&&inData.every(function(id){ return id==="dataHint"||seen(id); }));
+    ds.dispatchEvent(new w.MouseEvent("click",{bubbles:true,cancelable:true,detail:1}));
+    ds.focus(); ds.dispatchEvent(new w.MouseEvent("click",{bubbles:true,cancelable:true,detail:1}));
+    check("FO11 "+tag+" after a pointer click the heading does not keep the keyboard, so Enter still means a new entry",d.activeElement!==ds);
+    ds.focus(); ds.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));
+    check("FO12 "+tag+" Enter on a heading reached with Tab is left to the heading: no entry box opens",d.activeElement===ds&&!d.getElementById("scrim").classList.contains("on"));
+    var sw=d.querySelector("#cats .cat:last-child .sw"); sw.click();
+    var pk=d.querySelector("#cats .cat:last-child .picker"); pk.scrollIntoView({block:"center"}); var pr=pk.getBoundingClientRect(),hit=d.elementFromPoint(pr.left+pr.width/2,pr.bottom-6);
+    check("FO15 "+tag+" the last category's colour panel hangs below the section and is not cut off by the fold",!pk.hidden&&pr.bottom>cf.getBoundingClientRect().bottom&&!!hit&&pk.contains(hit),Math.round(pr.bottom)+" vs "+Math.round(cf.getBoundingClientRect().bottom)+", hit "+(hit&&hit.className));
+    check("FO13 "+tag+" nothing about folding is written to the saved ledger",!/fold/i.test(JSON.stringify(h.getState())));
+  }
+  return at(390,run).then(function(){ return at(1200,run); }).then(function(){ return results; });
 }
 
 /* ---------------------------------------------------------------------

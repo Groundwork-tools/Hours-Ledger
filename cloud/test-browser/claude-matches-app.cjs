@@ -47,7 +47,7 @@ function ledger() {
   // 1. the app, with the messy ledger, synced through its own code
   await page.goto(base); await page.evaluate((s) => { localStorage.setItem("hours-ledger-v2", JSON.stringify(s)); localStorage.setItem("hours-ledger-seen", "1"); }, ledger());
   await page.reload(); if (await page.isVisible("#introGo")) await page.click("#introGo");
-  await page.click("#connectDrive"); await page.fill("#signinPassword", PASSWORD); await page.click("#signinGo");
+  await page.click("#dataFold summary"); await page.click("#connectDrive"); await page.fill("#signinPassword", PASSWORD); await page.click("#signinGo");
   await page.waitForFunction(() => document.getElementById("connectDrive").textContent === "Sync: up to date", null, { timeout: 15000 });
 
   // 2. Claude's sign-in, clicked through
