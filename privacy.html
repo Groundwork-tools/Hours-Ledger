@@ -48,8 +48,11 @@
     <p>Two places: your own browser's local storage, and one private database at Cloudflare that belongs to this app and can only be read after signing in with its password. Whoever runs the app can read that database.</p>
     <p>Sync also adds a few small bookkeeping fields to your records: which device last changed one, and when. They let two devices merge changes safely instead of guessing. They only appear once you sign in. Signing in sets one cookie, used only to keep you signed in.</p>
 
+    <h2>If you connect Claude</h2>
+    <p>The owner can let Claude, the AI assistant made by Anthropic, read the synced log, by adding it in Claude and typing the password. From then on, whatever Claude looks up is sent to Anthropic and handled under their terms. Claude can only read. Nothing is sent to it unless it is connected and asks.</p>
+
     <h2>Sharing</h2>
-    <p>Never shared, sold, or sent to any third party. Nothing is collected beyond what's needed to sync your own weeks between your own devices.</p>
+    <p>Apart from that, never shared, sold, or sent to any third party. Nothing is collected beyond what's needed to sync your own weeks between your own devices.</p>
 
     <p>Saved sessions (a named run of blocks you can log on any day) are stored on your device like everything else, and sync with the rest of your weeks only if you sign in to sync. Saving, logging and renaming a session happen in your browser; nothing is sent anywhere to do it.</p>
     <p>Spotting patterns in what you have logged (for example something you do at about the same time every Friday) happens in your browser and only ever proposes a session; it never logs anything for you, and nothing is sent anywhere to do it. Choosing &ldquo;Not now&rdquo; on a suggestion is remembered on this device only.</p>
