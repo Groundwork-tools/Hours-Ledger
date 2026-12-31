@@ -1532,7 +1532,8 @@ function mergeRecords(localArr,remoteArr,contentFields,deviceId){
     if(R.updatedBy===deviceId){ merged.push(L); return; }  /* 3. remote is my own stale echo -> trust local */
     var Lt=Date.parse(L.updatedAt),Rt=Date.parse(R.updatedAt),deltaMs=Math.abs(Lt-Rt);
     if(L.deleted!==R.deleted){                             /* 4. one deleted, one live */
-      if(deltaMs<=AMBIGUITY_WINDOW_MS){ merged.push(L.deleted?R:L); return; } /* ambiguous -> live wins, never delete on a guess */
+      var oneClock=!!L.updatedBy&&L.updatedBy===R.updatedBy&&deltaMs>0; /* both stamps from one device: their order is a fact, not a guess */
+      if(!oneClock&&deltaMs<=AMBIGUITY_WINDOW_MS){ merged.push(L.deleted?R:L); return; } /* ambiguous -> live wins, never delete on a guess */
       merged.push(Lt>=Rt?L:R); return;                      /* otherwise newer wins */
     }
     if(L.deleted&&R.deleted){ merged.push(Lt>=Rt?L:R); return; } /* 5. redundant tombstones -> keep newer */
@@ -1941,7 +1942,7 @@ function driveWriteFile(token,fileId,data){
 /* Has another device changed anything? Asked every POLL_MS while the page is visible and when it comes back to the foreground, so
    an entry made on the phone appears on an open laptop by itself. It only looks: the sync it starts does its own pull. Rows this
    page wrote itself come back once and are recognised by their rev. */
-var POLL_MS=30000;
+var POLL_MS=5000; /* two devices visible around the clock: ~35,000 checks a day of the free plan's 100,000 requests */
 function pollServer(){
   if(TEST_MODE||!state.driveConnected||driveSyncInFlight||driveNeedsReconnect||document.visibilityState!=="visible") return;
   serverCall("Reading changes","/api/changes?since="+remoteRev).then(function(d){
