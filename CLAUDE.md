@@ -259,7 +259,7 @@ Push to `main`. GitHub Pages redeploys automatically, usually within a minute or
 two, and caches for up to ten. There is nothing else to run.
 
 **Release version (`HL_ASSET_VERSION`, added 2026-10-27).** `index.html` carries one release
-string, currently `cloud3`, in two places that must be equal: the `var HL_ASSET_VERSION`
+string, currently `fold1`, in two places that must be equal: the `var HL_ASSET_VERSION`
 in the bootstrap script at the bottom (it builds `app.js?v=<version>&t=<Date.now()>`) and
 the `styles.css?v=<version>` link in `<head>`. **On every release that changes `styles.css`
 or `app.js`, bump both** (e.g. `logbox2`, or a date such as `2026-11-03a`), in the same
@@ -3146,6 +3146,17 @@ dashboard styling.
     - **Hard rule 4:** connecting Claude sends what it reads to Anthropic. `privacy.html` says so.
     - **"This week" is the Copenhagen date**, fixed in `ledger.js`; the server cannot know the phone's time zone.
     - **Tests:** `claude.test.js` (14: the whole sign-in, another app, a forged form, a stolen code, a changed password, nothing written); six protections removed one at a time, each caught. **Not covered:** the real Claude, the real database.
+
+42. **"Categories" and "Your data" are folded (2026-12-31, branch `claude/project-thread-1tgu0t`; NOT seen on a real phone).** Asked for by Sebastian.
+    - **Native `<details>`, folded on every load, opened with a tap.** He did not say whether they start folded or remember their state; folded each time is
+      the reading taken. Weighed: remembering the last state per device - one more stored key for little gain, and it would drift back to "always open".
+    - **The save and sync status stays in the "Your data" heading**, so a failed or signed-out sync is readable while folded; the "changes not synced" bar on top is untouched.
+      **Cost, said plainly:** the button text itself is hidden, so a device where sync was never turned on (or was turned off by opening a copy, then reloaded) shows only "Saved".
+    - "Add" moved from the heading into the fold as "Add category" (a button inside a clickable heading invites mis-taps). The two storage warnings now say the export is
+      "under Your data". A folded section is left out of a printout; the totals above still name every category.
+    - Enter on a heading reached with Tab opens the heading, not a new entry; after a mouse click the heading gives up focus, as buttons do.
+    - **Tests:** `runFoldTests` FO01-FO15 at 390 and 1200 px, written first (failed on the old page). `test-browser` opens the sections as a person does, and signs a
+      signed-out phone back in by tapping the folded "Your data" heading.
 
 ## Sessions design decisions
 
