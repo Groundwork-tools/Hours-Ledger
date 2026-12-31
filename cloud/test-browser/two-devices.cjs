@@ -54,7 +54,10 @@ async function add(d, label, from = "09:00", to = "10:00") {
 const labels = (d) => d.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("hours-ledger-v2") || "{\"entries\":{}}").entries).flat().map((e) => e.label).sort());
 const has = (d, label, ms = 12000) => d.page.waitForFunction((l) => (localStorage.getItem("hours-ledger-v2") || "").includes(JSON.stringify(l)), label, { timeout: ms });
 const wake = (d) => d.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+// ONLY="part of a name" runs just that step, with both devices signed in first
+const ONLY = process.env.ONLY;
 async function step(name, fn) {
+  if (ONLY && !name.includes(ONLY)) return;
   try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.message).split("\n").slice(0, 6).join("\n     ")); }
 }
 
@@ -62,6 +65,7 @@ async function step(name, fn) {
   const db = await start();
   const stored = async (label) => (await db.prepare("SELECT COUNT(*) n FROM records WHERE type='entries' AND data ->> 'label' = ? AND data ->> 'deleted' = 0").bind(label).first()).n;
   const phone = await device(), laptop = await device();
+  if (ONLY) for (const d of [phone, laptop]) { await signIn(d); await button(d, "Sync: up to date"); }
 
   await step("without signing in, nothing is sent and entries still save on the device", async () => {
     await add(phone, "Before sync"); await has(phone, "Before sync");
@@ -136,6 +140,39 @@ async function step(name, fn) {
     await button(phone, "Sync: sign in again"); await has(phone, "While signed out");
     await phone.page.click("#connectDrive"); await phone.page.fill("#signinPassword", PASSWORD); await phone.page.click("#signinGo");
     await button(phone, "Sync: up to date"); assert.equal(await stored("While signed out"), 1);
+  });
+  await step("moving in: a full history opened on the laptop, then the phone's slightly different copy, ends as one complete log on both", async () => {
+    const T = "2026-10-01T10:00:00.000Z", names = ["Studies", "Work / income", "Sleep", "Muay Thai", "Errands / Shower ", "Reading"];
+    const cats = names.map((name, i) => ({ id: "old" + i, name, color: "#2B52A1", updatedAt: "2026-08-14T10:00:00.000Z", updatedBy: "old-laptop" }));
+    const entry = (i, extra) => ({ id: "h" + i, label: "Old entry " + i, cat: "old" + (i % 6), start: (i % 20) * 60, end: (i % 20) * 60 + 60, updatedAt: T, updatedBy: "old-laptop", ...extra });
+    const day = (i) => new Date(Date.UTC(2026, 5, 1) + Math.floor(i / 20) * 864e5).toISOString().slice(0, 10);
+    const copy = (change) => {
+      const s = { version: 2, settings: { startHour: 6, endHour: 24 }, categories: cats, entries: {}, weeklyVerdicts: { "2026-09-28": { old0: "keep" } },
+        verdictMeta: { "2026-09-28|old0": { updatedAt: T, updatedBy: "old-laptop" } }, weekCloseouts: { "2026-09-28": { note: "good week", closedAt: T, updatedAt: T, updatedBy: "old-laptop" } },
+        deletedEntries: {}, deletedCategories: {}, deletedVerdicts: {}, driveConnected: true };
+      for (let i = 0; i < 1000; i++) s.deletedEntries["x" + i] = { id: "x" + i, date: day(i), updatedAt: T, updatedBy: "old-laptop", deletedAt: T };
+      for (let i = 0; i < 2600; i++) { const e = change(i); if (e) (s.entries[day(i)] = s.entries[day(i)] || []).push(e); }
+      return { name: "copy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(s)) };
+    };
+    const open = async (d, file) => {
+      await d.page.setInputFiles("#fileInput", file); await button(d, "Sync: disconnected after import — tap to turn on");
+      await d.page.click("#connectDrive"); await button(d, "Sync: up to date", 30000);
+    };
+    if (!ONLY) { // the step above signed the laptop out on the server
+      await wake(laptop); await button(laptop, "Sync: sign in again"); await signIn(laptop); await button(laptop, "Sync: up to date");
+    }
+    // entry 1 never reached the laptop; entry 2 was edited later on the phone; entry 3 never reached the phone
+    await open(laptop, copy((i) => (i === 1 ? null : entry(i))));
+    await open(phone, copy((i) => (i === 3 ? null : entry(i, i === 2 ? { label: "Edited on phone", updatedAt: "2026-10-02T10:00:00.000Z", updatedBy: "old-phone" } : {}))));
+    await wake(laptop); await has(laptop, "Old entry 1", 20000);
+    const a = await labels(laptop), old = a.filter((l) => /^Old entry /.test(l));
+    assert.deepEqual(await labels(phone), a); assert.equal(old.length, 2599); assert.equal(new Set(old).size, 2599);
+    for (const l of ["Old entry 1", "Old entry 3", "Edited on phone"]) assert.equal(a.filter((x) => x === l).length, 1, l);
+    const state = await laptop.page.evaluate(() => JSON.parse(localStorage.getItem("hours-ledger-v2")));
+    const ids = new Set(state.categories.map((c) => c.id)), key = state.categories.map((c) => c.name.trim().toLowerCase());
+    assert.equal(new Set(key).size, key.length, "a category is doubled");
+    assert.equal(Object.values(state.entries).flat().filter((e) => e.id[0] === "h" && !ids.has(e.cat)).length, 0, "an old entry lost its category");
+    assert.equal(state.weekCloseouts["2026-09-28"].note, "good week"); assert.equal(Object.values(state.weeklyVerdicts["2026-09-28"])[0], "keep");
   });
   await step("nothing was sent to Google except the fonts", async () => {
     assert.deepEqual([...phone.outside, ...laptop.outside].filter((u) => !/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)), []);
