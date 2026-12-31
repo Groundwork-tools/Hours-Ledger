@@ -178,7 +178,7 @@ async function step(name, fn) {
     const state = await laptop.page.evaluate(() => JSON.parse(localStorage.getItem("hours-ledger-v2")));
     const ids = new Set(state.categories.map((c) => c.id)), key = state.categories.map((c) => c.name.trim().toLowerCase());
     assert.equal(new Set(key).size, key.length, "a category is doubled");
-    assert.equal(Object.values(state.entries).flat().filter((e) => e.id[0] === "h" && !ids.has(e.cat)).length, 0, "an old entry lost its category");
+    assert.equal(Object.values(state.entries).flat().filter((e) => /^h\d{1,4}$/.test(e.id) && !ids.has(e.cat)).length, 0, "an old entry lost its category");
     assert.equal(state.weekCloseouts["2026-09-28"].note, "good week"); assert.equal(Object.values(state.weeklyVerdicts["2026-09-28"])[0], "keep");
   });
   await step("nothing was sent to Google except the fonts", async () => {

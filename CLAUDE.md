@@ -704,11 +704,10 @@ dashboard styling.
   it's a normal category like any other that a user can recolor or delete
   same as any of the defaults. Nothing in this app needs a warning color
   reserved to warn about anything, so no hue needs to stay off-limits. The
-  category color picker's preset palette (`SWATCHES` in `app.js`) includes
-  red as an ordinary preset now, validated the same way every other preset
-  hue is (see the `SWATCHES` comment in `app.js` for the six-check pass/fail
-  detail) — it just no longer excludes red's hue range from that validation
-  the way the picker's first version did.
+  picker's presets are Google Calendar's 24 event colors, red included (`PALETTE`
+  in `app.js`, backlog 43).
+- **Text on a category color is never hard-coded.** Use `inkOn(hex)`: white or ink,
+  whichever is easier to read.
 - Type: Archivo for display, Spline Sans Mono for anything numeric or label-like.
   Numbers are always monospaced.
 - Square corners everywhere. No border-radius, no drop shadows except the one on
@@ -3157,6 +3156,15 @@ dashboard styling.
     - Enter on a heading reached with Tab opens the heading, not a new entry; after a mouse click the heading gives up focus, as buttons do.
     - **Tests:** `runFoldTests` FO01-FO15 at 390 and 1200 px, written first (failed on the old page). `test-browser` opens the sections as a person does, and signs a
       signed-out phone back in by tapping the folded "Your data" heading.
+
+43. **Category colours and the colour picker (2026-12-31, asked for by Sebastian).** He likes how Google Calendar's colours stay distinguishable; ours were "not amazing" and turned "too bright or dark" quickly.
+    - **Presets: Google Calendar's 24 colours**, in its order, replacing the 15 of 2026-08-20. Those had to reach 3:1 against the paper, a floor that existed because block text was always white; it forced every hue into one dark, muddy range. **That floor and the "order is load-bearing" rule are dropped.** Instead `inkOn()` picks white or ink per block (at least 4:1 on every preset, tested). Cost: yellow and lime are weak against the paper itself, so shape comes from the block's border. The hex values are Google's published ones, not samples from his screenshot, which carries his display's colour profile.
+    - **Picker: the saturation/brightness box is gone.** It gave every colour a path to black, white and neon. Two strips replace it, Colour and Shade, in OKLCH, limited to lightness 45-86 (`SHADE_MIN/MAX`), so equal positions look equally light at every hue. Rejected: limiting the old HSV box, because the same position in it is glaring in yellow and near black in blue.
+    - Presets show which one the category has (outline) and which are taken (corner mark, names in the tooltip). A new category gets the preset least like any in use (`nextColor()`), not the next in the list.
+    - `dragStrip` is the guard for a sync landing mid-drag (was `dragBox`). Reset paths, hard rule 9: release, cancel, change, window blur, and a 15 s timeout.
+    - **Bug found and fixed:** Sessions declared a second `catColor()` in the same scope, which replaced the grid's; uncategorised blocks got no colour, so white text on a pale block. It is `catDotColor()` now.
+    - **Not changed:** stored colours and `DEFAULTS` (hard rule 8). The presets recolour nothing.
+    - **Not covered by the suite:** a finger on the strips, and how it looks on a real iPhone.
 
 ## Sessions design decisions
 
