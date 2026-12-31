@@ -146,7 +146,7 @@ test("every tool says it is read-only, and using them all changes nothing", asyn
   await put("categories", "w", { name: "Work", color: "#fff" }); await entry("a", "2026-12-21", 60, 120, "x", "w");
   const dump = async () => JSON.stringify([(await db.prepare("SELECT * FROM records ORDER BY rev").all()).results, await db.prepare("SELECT * FROM counter").first()]);
   const t = await connect(), before = await dump(), list = (await rpc(t.access_token, "tools/list")).body.result.tools;
-  assert.deepEqual(list.map((x) => x.name), ["get_week", "compare_weeks", "search_entries"]);
+  assert.deepEqual(list.map((x) => x.name), ["get_week", "export_week", "compare_weeks", "search_entries"]);
   for (const x of list) { assert.equal(x.annotations.readOnlyHint, true); assert.equal((await tool(t.access_token, x.name)).error, false); }
   assert.equal(await dump(), before);
 });
@@ -180,9 +180,25 @@ test("compare_weeks and search_entries agree with get_week, also in Danish lette
   assert.match((await tool(a, "search_entries", { category: "Nope" })).text, /No category.*Træning/);
 });
 
+test("export_week: the link gives that week only, ends by itself, and cannot be guessed", async () => {
+  await put("categories", "w", { name: "Work" }); await entry("1", "2026-12-21", 540, 600, "Plan", "w", { note: "hidden" }); await entry("2", "2026-12-28", 0, 60, "NEXT WEEK", "w");
+  const { access_token: a } = await connect(), { data: link } = await tool(a, "export_week", { date: "2026-12-23" }), path = new URL(link.url).pathname;
+  assert.equal(new URL(link.url).origin, ORIGIN); assert.equal(link.entryCount, 1);
+  const res = await go(path), text = await res.text(); // no token, as another app would fetch it
+  assert.equal(res.status, 200); assert.equal(res.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(JSON.parse(text).entries.map((e) => e.label), ["Plan"]);
+  for (const s of ["NEXT WEEK", "updatedBy", "hidden"]) assert.equal(text.includes(s), false);
+  const kv = await mf.getKVNamespace("OAUTH_KV"), [k] = (await kv.list({ prefix: "week-file:" })).keys.filter((x) => x.name.endsWith(path.split("/").pop()));
+  const left = k.expiration - Date.now() / 1000; assert.ok(left > 500 && left <= 601, "expires in " + left);
+  assert.notEqual(path, new URL((await tool(a, "export_week", { date: "2026-12-23" })).data.url).pathname);
+  for (const bad of ["/week-file/", "/week-file/" + "0".repeat(64), "/week-file/../" + k.name, path.slice(0, -1)]) assert.equal((await go(bad)).status, 404, bad);
+  assert.equal((await go(path, { method: "POST", body: "x" })).status, 404);
+  await kv.delete(k.name); assert.equal((await go(path)).status, 404);
+});
+
 test("nonsense arguments are refused, not guessed at", async () => {
   const { access_token: a } = await connect();
-  for (const [n, x] of [["get_week", { date: "2026-02-30" }], ["get_week", { date: "last week" }], ["compare_weeks", { weeks: 500 }], ["search_entries", { from: "' OR 1=1" }]]) {
+  for (const [n, x] of [["get_week", { date: "2026-02-30" }], ["export_week", { date: "../x" }], ["get_week", { date: "last week" }], ["compare_weeks", { weeks: 500 }], ["search_entries", { from: "' OR 1=1" }]]) {
     const r = (await rpc(a, "tools/call", { name: n, arguments: x })).body;
     assert.ok(r.error || r.result.isError, n + JSON.stringify(x));
   }

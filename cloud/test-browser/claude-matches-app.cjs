@@ -29,7 +29,7 @@ function ledger() {
   let base;
   const server = http.createServer(async (q, r) => {
     const u = new URL(q.url, base), f = path.join(root, u.pathname === "/" ? "index.html" : u.pathname);
-    if (/^\/(api\/|mcp|authorize|oauth\/|\.well-known\/)/.test(u.pathname)) {
+    if (/^\/(api\/|mcp|authorize|week-file\/|oauth\/|\.well-known\/)/.test(u.pathname)) {
       const chunks = []; for await (const c of q) chunks.push(c);
       const res = await mf.dispatchFetch(u.href, { method: q.method, headers: q.headers, redirect: "manual", body: chunks.length ? Buffer.concat(chunks) : undefined });
       const h = {}; for (const [k, v] of res.headers) if (!/^(set-cookie|content-length|transfer-encoding|content-encoding)$/.test(k)) h[k] = v;
@@ -61,8 +61,8 @@ function ledger() {
   const code = new URL(sentBack.url()).searchParams.get("code");
   console.log("ok   the sign-in page works in a real browser");
   const t = await (await fetch(base + "/oauth/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", client_id: CLAUDE, code, redirect_uri: BACK, code_verifier: verifier }) })).json();
-  const getWeek = async (date) => {
-    const r = await (await fetch(base + "/mcp", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_week", arguments: { date } } }) })).text();
+  const call = async (name, date) => {
+    const r = await (await fetch(base + "/mcp", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { date } } }) })).text();
     return JSON.parse(JSON.parse(r.startsWith("{") ? r : r.match(/^data: (.*)$/m)[1]).result.content[0].text);
   };
 
@@ -70,12 +70,15 @@ function ledger() {
   let compared = 0, seen = 0;
   for (let i = 0; i < 5; i++) {
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("text=Export week")]);
-    const app = JSON.parse(fs.readFileSync(await dl.path(), "utf8")), mine = await getWeek(app.weekStart), pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+    const app = JSON.parse(fs.readFileSync(await dl.path(), "utf8")), mine = await call("get_week", app.weekStart), pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
     const sum = Object.keys(mine.summary); assert.deepEqual(mine.summary, pick(app.summary, sum));
     const row = ["id", "name", "minutes", "hours", "doubleBookedMinutes", "verdict"], byId = (a, b) => (String(a.id) < String(b.id) ? -1 : 1);
     assert.deepEqual([...mine.categoryTotals].sort(byId), app.categoryTotals.map((c) => pick(c, row)).sort(byId));
     const line = (e) => [e.date, e.weekday, e.start, e.end, e.minutes ?? e.durationMinutes, e.label, e.category && e.category.name !== undefined ? e.category.name : e.category].join("|");
     assert.deepEqual(mine.entries.map(line).sort(), app.entries.map(line).sort()); assert.deepEqual(mine.closeout, app.closeout);
+    // the file behind the link: identical to the download, apart from the export time and the order of the categories
+    const link = await call("export_week", app.weekStart), got = await fetch(link.url), file = await got.json(), same = (f) => ({ ...f, exportedAt: 0, categoryTotals: [...f.categoryTotals].sort(byId) });
+    assert.deepEqual(same(file), same(app)); assert.deepEqual(Object.keys(file), Object.keys(app)); assert.equal(link.entryCount, app.entries.length); assert.equal(got.headers.get("content-disposition"), `attachment; filename="${dl.suggestedFilename()}"`);
     compared++; seen += app.entries.length;
     await page.click("#prev");
   }
