@@ -101,6 +101,22 @@ export async function getWeek(db, date, now) {
   };
 }
 
+// one row per entry, exactly as the app's Export week writes it (week-file.js)
+export async function exportEntries(db, from, to) {
+  const [entries, categories] = await Promise.all([entriesBetween(db, from, to), live(db, "categories")]);
+  const byId = new Map(categories.map((c) => [c.id, c])), order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return entries
+    .sort((a, b) => order(a.date, b.date) || a.start - b.start || a.end - b.end || order(a.label, b.label) || order(String(a.cat), String(b.cat)))
+    .map((e) => {
+      const id = e.cat || null, c = byId.get(e.cat);
+      return {
+        date: e.date, weekday: DAYS[weekday(e.date)], label: e.label, category: { id, name: c ? c.name : null },
+        uncategorised: !c, categoryMissing: !!id && !c,
+        startMinutes: e.start, endMinutes: e.end, start: clock(e.start), end: clock(e.end), durationMinutes: e.end - e.start,
+      };
+    });
+}
+
 export async function compareWeeks(db, lastDate, count, now) {
   const last = monday(lastDate || today(now)), first = addDays(last, -7 * (count - 1));
   const [entries, categories, verdictList, closeouts] = await Promise.all([

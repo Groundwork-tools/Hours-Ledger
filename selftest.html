@@ -40,7 +40,7 @@ var allResults=[];
    EXPECTED_MIN_ROWS is the row count of the last green full run: raise it in
    the same commit that adds tests. Deleting tests on purpose means lowering
    it on purpose - that is the point. */
-var EXPECTED_MIN_ROWS=1979;
+var EXPECTED_MIN_ROWS=1991;
 var finished=false;
 function renderResults(){
   var failing=allResults.filter(function(r){ return !r.pass; }).length;
@@ -1144,6 +1144,19 @@ function runTests(H,d){
   (function(){
     var merged=H.mergeRecords([rec("a","alive",T0,DEV_A,false)],[rec("a","x",T2,DEV_B,true)],["val"],DEV_A);
     assert("mergeRecords case 4: within the 5s ambiguity window, live wins even if the tombstone is nominally newer - never delete on a guess",
+      merged.length===1&&!merged[0].deleted);
+  })();
+  (function(){
+    /* the window is about two devices' clocks disagreeing. Both stamps from ONE device are one clock: an entry logged and undone
+       on the phone within 5s, seen by the laptop in between, used to stay on the laptop for good */
+    var merged=H.mergeRecords([rec("a","alive",T0,DEV_A,false)],[rec("a","x",T2,DEV_A,true)],["val"],DEV_B);
+    assert("mergeRecords case 4: logged and undone within 5s on ONE other device is a real delete, not a clock guess",
+      merged.length===1&&merged[0].deleted);
+    merged=H.mergeRecords([rec("a","x",T0,DEV_A,true)],[rec("a","alive",T2,DEV_A,false)],["val"],DEV_B);
+    assert("mergeRecords case 4: and undone then redone within 5s on one other device is live",
+      merged.length===1&&!merged[0].deleted);
+    merged=H.mergeRecords([rec("a","alive",T0,DEV_A,false)],[rec("a","x",T0,DEV_A,true)],["val"],DEV_B);
+    assert("mergeRecords case 4: one device, identical stamps: still a guess, live wins",
       merged.length===1&&!merged[0].deleted);
   })();
   (function(){

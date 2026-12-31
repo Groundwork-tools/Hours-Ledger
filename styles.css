@@ -155,7 +155,7 @@ button{cursor:pointer}
 .emptyhint{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:10px;line-height:1.7}
 
 .rail section{margin-bottom:30px}
-/* Categories and Your data: folded on every load, native <details>, nothing stored (CLAUDE.md backlog 41). The heading is the same
+/* Categories and Your data: folded on every load, native <details>, nothing stored (CLAUDE.md backlog 42). The heading is the same
    panel label as the other sections; the save and sync status stays in it, so it is readable while folded. */
 .fold summary{min-height:44px;margin-bottom:0;padding:6px 0;cursor:pointer;list-style:none}
 .fold summary::-webkit-details-marker{display:none}

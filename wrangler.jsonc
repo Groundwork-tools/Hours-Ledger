@@ -8,9 +8,9 @@
   "build": { "command": "npm install --prefix cloud --no-audit --no-fund" },
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*"] },
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/mcp", "/authorize", "/oauth/*", "/week-file/*", "/.well-known/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "hours-ledger", "database_id": "e2ffb6d7-e9d2-472c-8334-bb6c8f8bd3f1", "migrations_dir": "cloud/migrations" }],
-  // Claude's sign-in keys, hashed. No log data. Remove this line to switch the connector off.
+  // Claude's sign-in keys, hashed, and the ten-minute links to a week's file. No log data. Remove this line to switch the connector off.
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "7e0b7747661240afb46b459a6d093294" }],
   // Previews of other branches get no database on purpose: only the live address may touch the real one.
   "previews": {},

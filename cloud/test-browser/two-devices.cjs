@@ -93,7 +93,8 @@ async function step(name, fn) {
     await wake(phone); await wake(laptop); await has(phone, "From laptop"); await has(laptop, "From phone");
   });
   await step("an open laptop shows a phone entry by itself, with no tap or reload", async () => {
-    await add(phone, "Appears alone", "14:00", "15:00"); await has(laptop, "Appears alone", 40000);
+    const t = Date.now(); await add(phone, "Appears alone", "14:00", "15:00"); await has(laptop, "Appears alone", 40000);
+    const took = Date.now() - t; console.log("     after " + took + " ms"); assert.ok(took < 10000, "took " + took + " ms, wanted under 10 s");
   });
   await step("offline: the entry is kept through a reload and sent when the connection returns, with no tap", async () => {
     net.down = true; await add(phone, "In the metro", "15:00", "16:00");
