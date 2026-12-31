@@ -843,7 +843,7 @@ function runTests(H,d){
      outside-click closer (a delegated document click listener, not a
      single fixed scrim element the way the entry/close-out sheets have)
      had no drag-boundary protection at all before this fix: dragging
-     inside the new spectrum box and releasing anywhere outside .cat would
+     inside the picker and releasing anywhere outside .cat would
      have resolved, via the browser's own mousedown/mouseup-common-
      ancestor rule for "click", to a target outside .cat and closed the
      picker mid-drag - the same shape as item 5's sheet-drag fix above,
@@ -851,7 +851,7 @@ function runTests(H,d){
      item 5 is: mousedown targeted inside the picker, click targeted at
      the resolved outside element, no real drag gesture needed. */
   sw.click(); // reopen (closed by the second sw.click() above)
-  var box=d.querySelector(".cat .spectrum");
+  var box=d.querySelector(".cat .hue");
   box.dispatchEvent(new Event("mousedown",{bubbles:true}));
   d.body.dispatchEvent(new Event("click",{bubbles:true}));
   assert("dragging from inside the colour picker to outside it doesn't close the picker",
@@ -861,110 +861,80 @@ function runTests(H,d){
   assert("a genuine press-and-release outside the picker still closes it",
     d.querySelector(".cat .picker").hidden);
 
-  /* the old hue slider silently reset saturation/value to a fixed point
-     on every drag (see the SWATCHES comment in app.js) - a real bug,
-     fixed as a side effect of the HSV box redesign. Confirms the fix:
-     a custom colour's s/v survive a hue-only drag, only the hue rotates. */
+  /* picker strips (CLAUDE.md backlog 43). Drives the real "input"/"change" handlers. NOT covered: the browser
+     turning a finger into slider positions - this iframe is display:none, so that needs a real device. */
   sw.click();
-  var c0=H.getState().categories[0];
-  c0.color="#4477CC";
-  var svBefore=H.hsvOf(c0.color).slice(1);
-  var hueInput=d.querySelector(".cat .hue");
-  hueInput.value=200;
-  hueInput.dispatchEvent(new Event("input",{bubbles:true}));
-  var svAfter=H.hsvOf(H.getState().categories[0].color).slice(1);
-  assert("dragging the hue strip preserves saturation/value instead of resetting them",
-    Math.abs(svBefore[0]-svAfter[0])<0.01&&Math.abs(svBefore[1]-svAfter[1])<0.01);
-  sw.click();
+  function strip(cls,v){
+    var el=d.querySelector(".cat "+cls); el.value=v;
+    el.dispatchEvent(new Event("input",{bubbles:true}));
+    return H.getState().categories[0].color;
+  }
+  function openWith(hex){ H.getState().categories[0].color=hex; H.render(); }
+  function hueGap(a,b){ var x=Math.abs(a-b)%360; return Math.min(x,360-x); }
+  assert("oklchToHex(oklchOf(x)) gives x back for every preset, within 1 step per channel",H.getSwatches().every(function(hex){
+    var o=H.oklchOf(hex), back=H.oklchToHex(o[0],o[1],o[2]);
+    return [1,3,5].every(function(i){ return Math.abs(parseInt(hex.slice(i,i+2),16)-parseInt(back.slice(i,i+2),16))<=1; });
+  }));
+  var reach=[], unreadable=[];
+  ["#4285F4","#616161","#00CC0C"].forEach(function(start){
+    openWith(start);
+    [0,60,120,180,240,300,359].forEach(function(hv){ strip(".hue",hv);
+      ["0","45","65","86","100"].forEach(function(sv){
+        var hex=strip(".shade",sv), L=H.oklchOf(hex)[0];
+        if(L<0.44||L>0.87) reach.push(hex);
+        if(Math.max(H.contrast(hex,"#FFFFFF"),H.contrast(hex,"#16211B"))<4) unreadable.push(hex);
+      }); });
+  });
+  assert("no position of the two strips reaches a near-black or near-white colour (outside: "+reach.join()+")",reach.length===0);
+  assert("every colour the strips reach carries text at 4:1 or better (failing: "+unreadable.join()+")",unreadable.length===0);
+  openWith("#4285F4");
+  var o1=H.oklchOf("#4285F4"), o2=H.oklchOf(strip(".hue",30));
+  assert("moving Colour keeps the shade",Math.abs(o1[0]-o2[0])<0.02&&hueGap(o2[2],30)<3);
+  openWith("#4285F4");
+  o2=H.oklchOf(strip(".shade",75));
+  assert("moving Shade keeps the colour",hueGap(o1[2],o2[2])<4&&Math.abs(o2[0]-0.75)<0.01);
+  openWith("#4285F4"); var once=strip(".hue",30); for(var ri=0;ri<20;ri++) strip(".hue",ri*17); 
+  assert("dragging back and forth does not creep: the same position gives the same colour",strip(".hue",30)===once);
+  openWith("#616161");
+  assert("Shade on a grey stays grey",H.oklchOf(strip(".shade",75))[1]<0.01);
+  assert("Colour on a grey gives a real colour",H.oklchOf(strip(".hue",250))[1]>0.05);
+  d.querySelector(".cat .hue").dispatchEvent(new Event("change",{bubbles:true}));
+  assert("releasing a strip puts the final colour in the recent ones",H.getRecentColors()[0]===H.getState().categories[0].color);
 
-  /* HSV conversion correctness - pure functions, no DOM geometry needed.
-     What's NOT covered here, same accepted gap as every other drag/touch
-     test in this file: the spectrum box's actual pixel-to-colour mapping
-     (getBoundingClientRect-based) can't be exercised in this display:none
-     sandbox, which zeroes every element's layout rect (see the modal-
-     scroll-lock note above) - that needs a real device, same standing rule. */
-  assert("hsvToHex(0,0,1) is white", H.hsvToHex(0,0,1)==="#FFFFFF");
-  assert("hsvToHex(0,1,1) is pure red", H.hsvToHex(0,1,1)==="#FF0000");
-  assert("hsvToHex(120,1,1) is pure green", H.hsvToHex(120,1,1)==="#00FF00");
-  assert("hsvOf/hsvToHex round-trips a colour within float-rounding tolerance",(function(){
-    var hex="#3366CC", hsv=H.hsvOf(hex), back=H.hsvToHex(hsv[0],hsv[1],hsv[2]);
-    for(var i=1;i<7;i+=2){
-      if(Math.abs(parseInt(hex.slice(i,i+2),16)-parseInt(back.slice(i,i+2),16))>1) return false;
-    }
-    return true;
-  })());
+  /* presets: which is chosen, which are taken */
+  var cs=H.getState().categories, keep=cs.map(function(c){ return c.color; });
+  cs[0].color="#d50000"; cs[1].color="#0B8043"; H.render();
+  var row0=d.querySelector(".cat");
+  assert("the category's own preset is marked as chosen, whatever the hex's letter case",
+    [].map.call(row0.querySelectorAll('.presets [aria-pressed="true"]'),function(b){ return b.dataset.hex; }).join()==="#D50000");
+  assert("a preset another category uses is marked and names it, its own is not",
+    row0.querySelector('[data-hex="#0B8043"]').classList.contains("used")&&
+    row0.querySelector('[data-hex="#0B8043"]').title.indexOf(cs[1].name)>0&&
+    !row0.querySelector('[data-hex="#D50000"]').classList.contains("used"));
+  row0.querySelector('[data-hex="#F6BF26"]').click();
+  assert("tapping a preset sets it and moves the chosen mark",cs[0].color==="#F6BF26"&&
+    row0.querySelector('[data-hex="#F6BF26"]').getAttribute("aria-pressed")==="true"&&
+    row0.querySelector('[data-hex="#D50000"]').getAttribute("aria-pressed")==="false");
+  var saved=cs.slice();
+  H.getSwatches().forEach(function(hex,i){ cs[i]={id:"nc"+i,name:"n"+i,color:hex}; });
+  cs.length=24; cs.splice(13,1);
+  assert("a new category gets the one preset nobody uses",H.nextColor()===H.getSwatches()[13]);
+  cs.length=0; saved.forEach(function(c,i){ c.color=keep[i]; cs.push(c); });
 
-  /* achromatic-hue-corruption bug (reported from a real device, both
-     phone and laptop): dragging the spectrum box through an achromatic
-     point (S=0, the left edge, or V=0, the bottom edge - either way the
-     colour has no real hue) and then back into chromatic territory used
-     to silently rewrite the CATEGORY'S SAVED COLOUR to red, not just the
-     hue strip's displayed value - applyBoxDrag re-derived hue from
-     c.color on every drag frame, and an achromatic hex has no recoverable
-     hue for hsvOf to read back (hslOf's hue math defaults to 0 for it -
-     correct on its own terms, since an achromatic colour genuinely has no
-     hue, but wrong as a source of truth for the NEXT frame of the same
-     gesture). Tests the actual saved data the report asked for, not just
-     the display - the visible strip jump was downstream of this. */
-  var dragRow=d.querySelector(".cat");
-  var dragCat=H.catById(dragRow.dataset.cat);
-  dragCat.color=H.hsvToHex(220,0.8,0.8); // a real, clearly-blue starting hue
-  var originalHue=H.hsvOf(dragCat.color)[0];
-  H.beginSpectrumDrag(dragRow);
-  H.applyBoxPoint(dragRow,[0,0.5],false);  // S=0 - achromatic (grey)
-  H.applyBoxPoint(dragRow,[0.5,0.5],true); // back to chromatic, drag ends
-  assert("dragging through an achromatic point (S=0) and back doesn't corrupt the saved colour's hue",
-    Math.abs(H.hsvOf(H.catById(dragRow.dataset.cat).color)[0]-originalHue)<=1);
-
-  dragCat.color=H.hsvToHex(90,0.8,0.8); // a different starting hue (green) - independent case
-  var originalHue2=H.hsvOf(dragCat.color)[0];
-  H.beginSpectrumDrag(dragRow);
-  H.applyBoxPoint(dragRow,[0.5,0],false);  // V=0 - achromatic (black)
-  H.applyBoxPoint(dragRow,[0.5,0.5],true); // back to chromatic, drag ends
-  assert("dragging through an achromatic point (V=0) and back doesn't corrupt the saved colour's hue",
-    Math.abs(H.hsvOf(H.catById(dragRow.dataset.cat).color)[0]-originalHue2)<=1);
-
-  /* display half of the same fix: the hue strip must not visibly jump to
-     red while merely DWELLING at an achromatic point, not just
-     self-correct once the drag leaves it */
-  dragCat.color=H.hsvToHex(220,0.8,0.8);
-  H.beginSpectrumDrag(dragRow);
-  H.applyBoxPoint(dragRow,[0.6,0.6],false); // a genuinely chromatic frame first, so .hue's DOM value actually becomes ~220 via syncPickerUI - otherwise "holds its last position" would trivially pass by checking a value nothing ever set
-  H.applyBoxPoint(dragRow,[0,0.5],false);   // now land on S=0 and stay there
-  var hueDisplayed=+dragRow.querySelector(".hue").value;
-  assert("the hue strip holds its last real position while the box sits at an achromatic point, instead of jumping to red",
-    Math.abs(hueDisplayed-220)<=1);
-
-  /* the same bug, one level up: dragHue only protects the INSIDE of one
-     gesture. Once a drag COMMITS at an achromatic point, c.color is saved
-     as a genuinely achromatic hex - no hue left in it at all - and the
-     NEXT, entirely separate drag's beginSpectrumDrag() has nothing to
-     read except that hex, hitting the identical hsvOf-defaults-to-0
-     problem, just relocated to drag-start instead of mid-drag. Reported
-     from a real device: drag to an edge, release, wait, start a new drag
-     - the strip jumps to red again. Fixed via lastRealHue, a per-category
-     in-memory (not synced, not persisted) map kept fresh by every
-     genuinely chromatic frame syncPickerUI sees - beginSpectrumDrag falls
-     back to it when c.color is currently achromatic. Tests the actual
-     saved data across two SEPARATE gestures, same discipline as the
-     within-one-gesture tests above - the strip's display is downstream. */
-  dragCat.color=H.hsvToHex(220,0.8,0.8);
-  H.beginSpectrumDrag(dragRow);
-  H.applyBoxPoint(dragRow,[0.6,0.6],false); // a real chromatic frame - this is what populates lastRealHue for this category
-  H.applyBoxPoint(dragRow,[0,0.5],true);    // commit at S=0 - gesture ONE ends here, c.color is now truly achromatic
-  H.beginSpectrumDrag(dragRow);             // a NEW, separate gesture - c.color has no hue left to read
-  H.applyBoxPoint(dragRow,[0.5,0.5],true);  // a chromatic frame in gesture two, commit
-  assert("starting a new drag after a previous one committed an achromatic colour still recovers the last real hue (S=0 case)",
-    Math.abs(H.hsvOf(H.catById(dragRow.dataset.cat).color)[0]-220)<=1);
-
-  dragCat.color=H.hsvToHex(90,0.8,0.8);
-  H.beginSpectrumDrag(dragRow);
-  H.applyBoxPoint(dragRow,[0.6,0.6],false);
-  H.applyBoxPoint(dragRow,[0.5,0],true);    // commit at V=0 this time - also achromatic, gesture ONE ends here
-  H.beginSpectrumDrag(dragRow);
-  H.applyBoxPoint(dragRow,[0.5,0.5],true);
-  assert("starting a new drag after a previous one committed an achromatic colour still recovers the last real hue (V=0 case)",
-    Math.abs(H.hsvOf(H.catById(dragRow.dataset.cat).color)[0]-90)<=1);
+  /* block text follows the block */
+  var eDay=H.iso(weekStart), oldDay=H.getState().entries[eDay];
+  cs[0].color="#F6BF26"; cs[1].color="#3F51B5";
+  H.getState().entries[eDay]=[{id:"t1",label:"a",cat:cs[0].id,start:600,end:660},{id:"t2",label:"b",cat:cs[1].id,start:660,end:720},{id:"t3",label:"c",cat:null,start:720,end:780}];
+  H.render();
+  function look(id){ var e=d.querySelector('.entry[data-id="'+id+'"]'); return e.style.backgroundColor+" "+e.style.color; }
+  assert("dark text on a light block",look("t1")==="rgb(246, 191, 38) rgb(22, 33, 27)");
+  assert("white text on a dark block",look("t2")==="rgb(63, 81, 181) rgb(255, 255, 255)");
+  assert("an uncategorised block is grey with readable text (it was blank with white text)",look("t3")==="rgb(154, 165, 160) rgb(22, 33, 27)");
+  d.querySelector('.cat .presets [data-hex="#3F51B5"]').click();
+  assert("recolouring a category updates the text on its blocks too",look("t1")==="rgb(63, 81, 181) rgb(255, 255, 255)");
+  if(oldDay) H.getState().entries[eDay]=oldDay; else delete H.getState().entries[eDay];
+  cs.forEach(function(c,i){ c.color=keep[i]; });
+  H.render();
 
   /* recent colours - device-local, capped, most-recent-first, deduped */
   H.getState().settings.recentColors=[];
@@ -979,10 +949,8 @@ function runTests(H,d){
   assert("re-picking an existing recent colour moves it to front instead of duplicating",
     rc2.length===8&&rc2[0]==="#555555"&&rc2.filter(function(x){ return x==="#555555"; }).length===1);
 
-  /* expanded preset palette - a plain regression guard, not a re-run of
-     the six-check validation itself (done offline against the real
-     validator when these were chosen - see app.js's SWATCHES comment) */
-  assert("SWATCHES has the validated 15-colour palette", H.getSwatches().length===15);
+  assert("24 presets, all different",H.getSwatches().length===24&&H.getSwatches().filter(function(x,i,a){ return a.indexOf(x)===i; }).length===24);
+  assert("every preset carries text at 4:1 or better",H.getSwatches().every(function(x){ return H.contrast(x,H.inkOn(x))>=4; }));
   assert("every SWATCHES entry is a valid 6-digit hex",
     H.getSwatches().every(function(s){ return /^#[0-9A-F]{6}$/.test(s); }));
 
@@ -2616,14 +2584,14 @@ function runAsyncTests(H,d){
       /* mid-drag Drive-sync render bug (reported from a real laptop,
          2026-08-21; never reproduced on phone - explained by driveConnected
          being true on that laptop profile and not on the phone used for
-         testing). A spectrum-box drag's persist() arms scheduleDriveSync's
+         testing). A colour-strip drag's persist() arms scheduleDriveSync's
          debounce same as any edit; if the eventual sync's render() lands
          while a picker panel is open and mid-drag, renderCats()'s full
          #cats.innerHTML replacement used to close the panel unconditionally
-         and detach the .spectrum node the drag was capturing - regardless
+         and detach the slider the drag was capturing - regardless
          of cursor position, since it's not a click-based close at all.
          Fixed two ways, BOTH required: (B) runDriveSync's success path
-         defers its render() while dragBox is set, flushed on release; (A)
+         defers its render() while dragStrip is set, flushed on release; (A)
          renderCats() reopens whichever category's picker was open before
          any rebuild it's part of - B alone still closes the panel the
          instant the drag ends, since the deferred render fires right then;
@@ -2644,9 +2612,8 @@ function runAsyncTests(H,d){
           dd.querySelector(".cat .sw").click(); // open the picker
           assert("mid-drag render test, setup: picker is open",
             !dd.querySelector(".cat .picker").hidden);
-          h.beginSpectrumDrag(row);
-          h.applyBoxPoint(row,[0.6,0.6],false); // a live, uncommitted drag frame - matches persist() having fired at least once, which is what would arm scheduleDriveSync for real
-          h.setDragBoxForTest(dd.querySelector(".cat .spectrum")); // the same signal a real pointerdown sets - simulates "a drag is active" without needing real pointer capture in this display:none sandbox
+          var hueEl=dd.querySelector(".cat .hue"); hueEl.value=90; hueEl.dispatchEvent(new Event("input",{bubbles:true})); // a live drag frame
+          hueEl.dispatchEvent(new Event("pointerdown",{bubbles:true}));
           /* a real remote change, so this sync round has something genuine
              to merge - same shape as scheduleDriveSync's debounce firing
              on its own 2s later, just triggered directly instead of waiting */
@@ -2660,7 +2627,7 @@ function runAsyncTests(H,d){
           assert("mid-drag render test, setup: the sync triggered mid-drag actually completed",ok);
           /* (B)'s mechanism, checked directly: the sync has fully finished
              (isDriveSyncInFlight is false) but the drag is STILL active
-             (dragBox still set, never flushed) - if renderMaybeDeferred
+             (dragStrip still set, never flushed) - if renderMaybeDeferred
              genuinely deferred instead of rendering immediately,
              renderPending must still be true right here. */
           assert("(B) renderMaybeDeferred genuinely deferred the render while the drag was still active, rather than rendering immediately",
@@ -2670,17 +2637,17 @@ function runAsyncTests(H,d){
              the part a panel-visibility check alone can't distinguish from
              (A) alone - see the note below once (A) is exercised for why. */
           assert("(B) the drag's own DOM reference is still connected while the drag remains active - not torn down and replaced mid-gesture",
-            h.getDragBoxForTest()!==null&&h.getDragBoxForTest().isConnected);
+            h.getDragStripForTest()!==null&&h.getDragStripForTest().isConnected);
           /* NOW end the drag for real, through the exact tail logic
-             endBoxDrag() itself runs (not a reimplementation of it) - this
+             a release itself runs (not a reimplementation of it) - this
              is what actually exercises (A): a genuine renderCats() call
              happens for the first time in this test, right now, with a
              picker open. Without (A), THIS is where the panel would close -
              checked directly below, not inferred. */
-          h.flushPendingRenderForTest();
+          h.endStripDrag();
           assert("(A) once the deferred render actually flushes (drag end), the picker panel that was open before the rebuild is still open after it",
             !dd.querySelector(".cat .picker").hidden);
-          h.setDragBoxForTest(null);
+          assert("(B) ending the drag clears the guard and the waiting render",h.getDragStripForTest()===null&&!h.isRenderPending());
         });
     })
     .then(function(){
@@ -10221,7 +10188,7 @@ function runExportWeekTests(){
       function ver(x,cat){ var r=(x&&x.categoryTotals||[]).filter(function(c){ return c.id===cat.id; })[0]; return r?r.verdict:"(row missing)"; }
       function build(){ try{ return h.buildWeekExport(ws,"2026-10-12T00:00:00.000Z"); }catch(e){ return null; } }
       /* what the rail buttons ACTUALLY write: read from the real rendered buttons, not from a copy of the list */
-      h.render(); h.flushPendingRenderForTest();
+      h.render(); h.endStripDrag();
       var railVals=[].slice.call(d.querySelectorAll("#totals .verdict")[0]?d.querySelectorAll("#totals .verdict")[0].querySelectorAll("button"):[]).map(function(b){ return b.getAttribute("data-v"); });
       check("E19 setup: the rail's first verdict row has exactly three buttons: increase, keep, cut",JSON.stringify(railVals)==='["increase","keep","cut"]',JSON.stringify(railVals));
       /* valid values, written the way the rail writes them (setVerdict), must survive unchanged */

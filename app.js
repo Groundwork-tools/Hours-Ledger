@@ -52,58 +52,20 @@ var OLD_KEY="hours-ledger-v1";
 if(!storageOK){
   try{ if(localStorage.getItem(KEY)!==null||localStorage.getItem(OLD_KEY)!==null) storageOK=true; }catch(e){}
 }
-/* validated categorical palette (picker redesign, 2026-08-20 - superseded
-   its own first draft the same night: an earlier 19-color version, built
-   around keeping the original 8 plus softer additions, is gone entirely -
-   this replaced it, not extended it, once the brief changed to a fixed
-   10-anchor-hue structure that the old 8 didn't fit). 15 presets total: 10
-   named anchor hues (Red, Orange, Brown, Yellow, Green, Light blue, Blue,
-   Dark blue, Purple, Light purple), each validated individually, plus 5
-   second shades ("nuances") distributed one-per-family across 5 of the 7
-   non-blue anchors - Light/Blue/Dark-blue already has 3 shades of one
-   family by design (the cap this file uses everywhere: "no more than 3
-   shades of any single family"), so blue was excluded from getting a 6th.
-   Yellow and Purple ended up with only their one anchor shade, not by
-   preference but because an exhaustive search over all 21 ways to choose
-   5-of-7 families for a nuance found every combination that gave either of
-   them a second shade scored worse (lower worst-adjacent-pair margin) than
-   the winning combination (Red/Orange/Brown/Green/Light-purple) - a
-   measured result, not eyeballed balance.
-   Red is now a normal preset hue, not excluded - see CLAUDE.md's Design
-   constraints section for the reversal and its reasoning (Hours Ledger has
-   no "wrong" state for a reserved warning color to protect - the flag
-   color itself is unchanged for destructive actions and stays Drift's
-   default, but no hue is off-limits to category presets anymore).
-   Chose the OKLCH L for each anchor with the paper surface's own
-   contrast floor in mind, same finding as the previous draft: anything
-   paler than L~0.65 fails the 3:1 contrast floor against paper (#FAFAF7,
-   itself near-white at OKLCH L~0.98) regardless of hue, confirmed by
-   direct sweep - which is why "Yellow" here reads as mustard/gold rather
-   than a bright lemon yellow; true bright yellow cannot pass this app's
-   own contrast rule at any hue. Light/Blue/Dark-blue and Purple/Light-
-   purple lean on lightness, not a second hue, to differentiate within
-   their family - same "light X / X / dark X" logic a name implies.
-   PASSES CLEANLY, no floor-band reliance anywhere (contrast every other
-   entry in this file's history where a WARN got shipped and flagged as
-   fragile): worst adjacent CVD ΔE 18.2 (target ≥8), worst adjacent
-   normal-vision ΔE 18.5 (gate ≥15) - real margin on both, not a knife
-   edge. All 15 individually clear the lightness band and chroma floor too.
-   Does NOT pass all-pairs CVD separation at this count, same as every
-   version of this palette before it and the original 8 before that (see
-   the dataviz skill's own documented limit: no ordering of even 8 hues
-   clears all-pairs beyond 3) - this file has never claimed that standard.
-   THE ORDER BELOW IS LOAD-BEARING: a locally-optimized "theme" (random-
-   restart pairwise-swap search maximizing the worst adjacent pair, CVD
-   prioritized over normal-vision margin since CVD has been the binding
-   constraint throughout every version of this exercise), not hue-sorted
-   or cosmetic. Never reorder, insert, or resort this array without
-   re-running the six-check validator (dataviz skill's
-   scripts/validate_palette.js) against the exact resulting adjacent
-   sequence - and if red-hue exclusion is ever reinstated for some other
-   reason, that's a new constraint to validate against, not a reason to
-   assume this array still passes without re-running the check. */
-var SWATCHES=["#418E47","#1F74BF","#9A2F00","#D36C6E","#823B15","#A28700","#B171B4","#C56C21",
-  "#0999B2","#284E99","#519962","#8059BB","#B94642","#8C7ACB","#B26232"];
+/* Category palette: Google Calendar's 24 event colours, chosen by Sebastian (2026-12-31, CLAUDE.md
+   backlog 43), in its hue order so the picker reads as a spectrum. It replaces 15 presets that had to
+   hold 3:1 contrast against the paper because block text was always white; that rule pushed every colour
+   into the same dark, muddy range. Block text now follows the block (inkOn), so light colours are usable.
+   These are presets only: a category stores its own hex, so changing this list recolours nothing. */
+var PALETTE=[
+  ["Crimson","#AD1457"],["Pink","#D81B60"],["Red","#D50000"],["Salmon","#E67C73"],
+  ["Vermilion","#F4511E"],["Pumpkin","#EF6C00"],["Mango","#F09300"],["Yellow","#F6BF26"],
+  ["Citron","#E4C441"],["Avocado","#C0CA33"],["Pistachio","#7CB342"],["Dark green","#0B8043"],
+  ["Green","#33B679"],["Teal","#009688"],["Sky blue","#039BE5"],["Blue","#4285F4"],
+  ["Lavender","#7986CB"],["Indigo","#3F51B5"],["Lilac","#B39DDB"],["Mauve","#9E69AF"],
+  ["Purple","#8E24AA"],["Brown","#795548"],["Graphite","#616161"],["Stone","#A79B8E"]
+];
+var SWATCHES=PALETTE.map(function(p){ return p[1]; });
 function uid(){ return Math.random().toString(36).slice(2,9); }
 
 /* fixed ids (not uid()) so two fresh installs agree their starter
@@ -3100,7 +3062,7 @@ function renderGrid(){
       var hgt=((Math.min(e.end,eh*60)-Math.max(e.start,sh*60))/30)*ROW;
       var w=100/(e._lanes||1);
       return '<button class="entry" data-id="'+e.id+'" data-cat="'+(e.cat||"")+'" style="top:'+top+"px;height:"+Math.max(hgt-1,13)+"px;"+
-        "left:calc("+(w*e._lane)+"% + 2px);width:calc("+w+"% - 4px);background:"+catColor(e.cat)+'">'+
+        "left:calc("+(w*e._lane)+"% + 2px);width:calc("+w+"% - 4px);background:"+catColor(e.cat)+";color:"+inkOn(catColor(e.cat))+'">'+
         (hgt>=30?'<span class="t">'+toHM(e.start)+"&ndash;"+toHM(e.end)+"</span>":"")+escapeHtml(e.label||"Untitled")+"</button>";
     }).join("");
     html+='<div class="day" data-day="'+di+'">'+slots+blocks+"</div>";
@@ -3117,7 +3079,9 @@ function renderGrid(){
 
 function recolorEntries(){
   [].forEach.call(document.querySelectorAll(".entry"),function(el){
-    el.style.background=catColor(el.dataset.cat||null);
+    var bg=catColor(el.dataset.cat||null);
+    el.style.background=bg;
+    el.style.color=inkOn(bg);
   });
 }
 
@@ -3420,18 +3384,16 @@ function renderCats(){
   var openEl=document.querySelector("#cats .picker:not([hidden])");
   if(openEl) openPickerCat=openEl.closest(".cat").dataset.cat;
   document.getElementById("cats").innerHTML=state.categories.map(function(c){
-    var hsv=hsvOf(c.color);
-    var recents=state.settings.recentColors||[];
     return '<div class="cat" data-cat="'+c.id+'">'+
       '<button class="sw" style="background:'+c.color+'" aria-label="Colour for '+escapeHtml(c.name)+'"></button>'+
       '<input class="nm" type="text" value="'+escapeHtml(c.name)+'" aria-label="Category name">'+
       '<button class="del" aria-label="Delete '+escapeHtml(c.name)+'">&times;</button>'+
       '<div class="picker" hidden>'+
-        '<div class="presets">'+SWATCHES.map(function(s){ return '<button data-hex="'+s+'" style="background:'+s+'" aria-label="Use '+s+'"></button>'; }).join("")+"</div>"+
-        '<div class="spectrum" style="--h:'+hsv[0]+'"><i class="dot" style="left:'+(hsv[1]*100)+'%;top:'+((1-hsv[2])*100)+'%"></i></div>'+
-        '<input class="hue" type="range" min="0" max="360" value="'+hsv[0]+'" aria-label="Drag to change hue">'+
-        (recents.length?'<div class="recents">'+recents.map(function(s){ return '<button data-hex="'+s+'" style="background:'+s+'" aria-label="Use '+s+'"></button>'; }).join("")+"</div>":"")+
-        '<span class="pickhint">Drag the box or strip, or tap a swatch</span>'+
+        '<div class="presets">'+presetsHtml(c)+"</div>"+
+        '<label class="striplabel">Colour<input class="hue" type="range" min="0" max="359" aria-label="Colour"></label>'+
+        '<label class="striplabel">Shade<input class="shade" type="range" min="'+SHADE_MIN+'" max="'+SHADE_MAX+'" aria-label="Shade, dark to light"></label>'+
+        '<div class="recents">'+recentsHtml()+"</div>"+
+        '<span class="pickhint">A corner mark means another category uses it</span>'+
       "</div>"+
       '<div class="catdelete" hidden>'+
         '<p class="catdelete-msg"></p>'+
@@ -3442,6 +3404,7 @@ function renderCats(){
         "</div>"+
       "</div></div>";
   }).join("");
+  [].forEach.call(document.querySelectorAll("#cats .cat"),function(row){ syncPickerUI(row,catById(row.dataset.cat).color); });
   if(openPickerCat){
     var row=document.querySelector('#cats .cat[data-cat="'+openPickerCat+'"]');
     if(row) row.querySelector(".picker").hidden=false;
@@ -3497,85 +3460,78 @@ function openCategoryDeleteChooser(row,c,n){
 }
 
 function render(){ renderGrid(); renderTotals(); renderCats(); refreshHint(); updateCloseoutAvailability(); renderSessionsIfOpen(); renderSessionBanner(); }
-/* Drive-sync bug (reported from a real laptop, 2026-08-21): a spectrum-box
-   drag calls persist() on a pause in movement, which arms
-   scheduleDriveSync's 2s debounce same as any other edit - correct,
-   expected behaviour on its own. But if the sync's own success path lands
-   its render() call while that same drag is still in progress, renderCats()'s
-   full #cats.innerHTML replacement used to close the open picker panel
-   unconditionally (regardless of cursor position - it's not a click-based
-   close at all, the whole row's DOM node gets destroyed and replaced with
-   a fresh, closed one out from under the drag) and detach the very
-   .spectrum element dragBox was pointing at.
-   dragBox (declared below, near the spectrum box's own drag handlers) is
-   already a reliable "is a box drag active right now" signal - non-null
-   from pointerdown until pointerup/pointercancel - reused here rather than
-   adding a second flag for the same fact. Deferring is only HALF the fix
-   on its own: the moment the drag ends, the deferred render fires right
-   then and would still close the panel, just relocated from "mid-drag" to
-   "the instant you let go" - see renderCats()'s own comment for the other
-   half (A), which is what makes the deferred render land correctly once
-   it does run. Neither half alone is a real fix; both are required
-   together. Used by runDriveSync's and connectDrive's success paths only
-   (not render()'s many other callers - undo, applyState, the plain
-   page-load render - which have no reason to ever defer) so this doesn't
-   change render()'s general contract, just the two places a render can
-   land from a background timer while the user's hands are elsewhere. */
+/* A sync landing while a colour strip is being dragged must not render: renderCats() replaces #cats and would
+   destroy the slider under the finger (reported from a real laptop, 2026-08-21, on the old colour box). So a
+   sync's render waits while dragStrip is set and runs when the drag ends; renderCats() then reopens the panel.
+   Both halves are needed. Only the sync success paths use this. */
 var renderPending=false;
 function renderMaybeDeferred(){
-  if(dragBox){ renderPending=true; return; }
+  if(dragStrip){ renderPending=true; return; }
   render();
 }
 
 /* ---------------- colour ---------------- */
-/* generalized from the old fixed-s/l hslHex(h) (picker redesign,
-   2026-08-20) - the old function only ever produced one point on the hue
-   wheel (s=0.70,l=0.40, chosen so it cleared OKLCH's chroma floor - see
-   the s/l defaults below, unchanged). The spectrum box needs the full
-   h/s/l range; the hue bar still only ever drives h, but must now hold s/l
-   steady at whatever the box last set rather than reset them - see the
-   hue input handler below for the actual fix. */
-function hslToHex(h,s,l){
-  var c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs((h/60)%2-1)), m=l-c/2, r,g,b;
-  if(h<60){r=c;g=x;b=0;} else if(h<120){r=x;g=c;b=0;} else if(h<180){r=0;g=c;b=x;}
-  else if(h<240){r=0;g=x;b=c;} else if(h<300){r=x;g=0;b=c;} else {r=c;g=0;b=x;}
-  return "#"+[r,g,b].map(function(v){ return String(Math.round((v+m)*255).toString(16)).padStart(2,"0"); }).join("").toUpperCase();
+/* The picker works in OKLCH (lightness, chroma, hue), where equal lightness LOOKS equally light at every hue.
+   In the HSV box it replaces, the same position was glaring in yellow and near black in blue, and its edges
+   were plain black and white. SHADE_MIN/MAX (lightness x 100) hold the whole palette and stop well short of
+   both ends, so no strip position can give an unusable colour. */
+var SHADE_MIN=45, SHADE_MAX=86, CHROMA_MAX=0.19, CHROMA_PICK=0.14, CHROMA_GREY=0.03;
+function hexRgb(hex){ return [1,3,5].map(function(i){ return parseInt(hex.slice(i,i+2),16)/255; }); }
+function toLinear(v){ return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4); }
+function oklabOf(hex){
+  var c=hexRgb(hex).map(toLinear), r=c[0], g=c[1], b=c[2];
+  var l=Math.cbrt(0.4122214708*r+0.5363325363*g+0.0514459929*b),
+      m=Math.cbrt(0.2119034982*r+0.6806995451*g+0.1073969566*b),
+      s=Math.cbrt(0.0883024619*r+0.2817188376*g+0.6299787005*b);
+  return [0.2104542553*l+0.7936177850*m-0.0040720468*s,
+          1.9779984951*l-2.4285922050*m+0.4505937099*s,
+          0.0259040371*l+0.7827717662*m-0.8086757660*s];
 }
-function hslHex(h){ return hslToHex(h,0.70,0.40); }
-/* returns [h,s,l] (h in 0-360, s/l in 0-1) - the inverse of hslToHex,
-   generalizing the old hueOf(hex) (kept as a thin wrapper below since
-   nothing else in this file needs s/l on its own) */
-function hslOf(hex){
-  var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
-  var mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn,h=0,l=(mx+mn)/2,s=0;
-  if(d){
-    s=d/(1-Math.abs(2*l-1));
-    if(mx===r) h=60*(((g-b)/d)%6); else if(mx===g) h=60*((b-r)/d+2); else h=60*((r-g)/d+4);
+/* [lightness 0-1, chroma, hue 0-360] */
+function oklchOf(hex){
+  var o=oklabOf(hex);
+  return [o[0],Math.sqrt(o[1]*o[1]+o[2]*o[2]),(Math.atan2(o[2],o[1])*180/Math.PI+360)%360];
+}
+/* a colour the screen can't show keeps its lightness and hue and loses chroma until it fits */
+function oklchToHex(L,C,h){
+  for(;;C=Math.max(0,C-0.004)){
+    var a=C*Math.cos(h*Math.PI/180), b=C*Math.sin(h*Math.PI/180);
+    var l=Math.pow(L+0.3963377774*a+0.2158037573*b,3), m=Math.pow(L-0.1055613458*a-0.0638541728*b,3), s=Math.pow(L-0.0894841775*a-1.2914855480*b,3);
+    var rgb=[4.0767416621*l-3.3077115913*m+0.2309699292*s,-1.2684380046*l+2.6097574011*m-0.3413193965*s,-0.0041960863*l-0.7034186147*m+1.7076147010*s];
+    if(C>0&&rgb.some(function(v){ return v<-0.0005||v>1.0005; })) continue;
+    return "#"+rgb.map(function(v){
+      v=Math.min(1,Math.max(0,v));
+      v=v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055;
+      return ("0"+Math.round(v*255).toString(16)).slice(-2);
+    }).join("").toUpperCase();
   }
-  return [(h+360)%360,s,l];
 }
-function hueOf(hex){ return Math.round(hslOf(hex)[0]); }
-/* HSV, not HSL, for the spectrum box specifically - a saturation x
-   lightness square wastes its top and bottom (everything near l=0 or l=1
-   converges to black/white regardless of s, giving a diamond of useful
-   area inside a square control), while saturation x value fills the whole
-   box - the standard technique behind every reference picker this redesign
-   is based on. Hue extraction is identical in both models (it depends only
-   on which RGB channel is max/min), so this reuses hslOf's h rather than
-   recomputing it; only s/v differ from HSL's s/l. The hue bar still edits
-   the same h either model would report, so nothing else in the file needs
-   to know HSV exists - only the box's own read/write boundary does. */
-function hsvOf(hex){
-  var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
-  var mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
-  var v=mx,s=mx===0?0:d/mx;
-  return [hslOf(hex)[0],s,v];
+function luminance(hex){ var c=hexRgb(hex).map(toLinear); return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]; }
+function contrast(a,b){ var x=luminance(a), y=luminance(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
+/* text on a colour: white or the app's ink, whichever is easier to read there */
+function inkOn(hex){ return contrast(hex,"#16211B")>contrast(hex,"#FFFFFF")?"#16211B":"#FFFFFF"; }
+/* a new category starts on the preset least like any colour already in use */
+function nextColor(){
+  var used=state.categories.map(function(c){ return oklabOf(c.color); });
+  var best=SWATCHES[0], bestD=-1;
+  SWATCHES.forEach(function(s){
+    var o=oklabOf(s), d=Infinity;
+    used.forEach(function(u){ d=Math.min(d,Math.pow(o[0]-u[0],2)+Math.pow(o[1]-u[1],2)+Math.pow(o[2]-u[2],2)); });
+    if(d>bestD){ bestD=d; best=s; }
+  });
+  return best;
 }
-function hsvToHex(h,s,v){
-  var c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c, r,g,b;
-  if(h<60){r=c;g=x;b=0;} else if(h<120){r=x;g=c;b=0;} else if(h<180){r=0;g=c;b=x;}
-  else if(h<240){r=0;g=x;b=c;} else if(h<300){r=x;g=0;b=c;} else {r=c;g=0;b=x;}
-  return "#"+[r,g,b].map(function(v){ return String(Math.round((v+m)*255).toString(16)).padStart(2,"0"); }).join("").toUpperCase();
+function sameColor(a,b){ return a.toUpperCase()===b.toUpperCase(); }
+function presetsHtml(c){
+  return PALETTE.map(function(p){
+    var users=state.categories.filter(function(o){ return o.id!==c.id&&sameColor(o.color,p[1]); }).map(function(o){ return o.name||"Untitled"; });
+    var label=escapeHtml(p[0]+(users.length?", used by "+users.join(", "):""));
+    return '<button data-hex="'+p[1]+'"'+(users.length?' class="used"':"")+' style="background:'+p[1]+";color:"+inkOn(p[1])+
+      '" title="'+label+'" aria-label="'+label+'" aria-pressed="'+sameColor(c.color,p[1])+'"></button>';
+  }).join("");
+}
+function recentsHtml(){
+  return (state.settings.recentColors||[]).map(function(s){ return '<button data-hex="'+s+'" style="background:'+s+'" aria-label="Recent colour '+s+'"></button>'; }).join("");
 }
 
 /* ---------------- modal ---------------- */
@@ -4185,104 +4141,67 @@ cats.addEventListener("input",function(ev){
     clearTimeout(nameTimer);
     nameTimer=setTimeout(function(){ persist(); renderTotals(); },400);
   }
-  if(ev.target.classList.contains("hue")){
-    /* preserves the box's current s/v instead of resetting them - the old
-       hslHex(h) call here silently discarded whatever s/l a custom pick
-       had, every time the hue strip moved; see the HSV comment above
-       hsvOf() for why this reads back through HSV, not HSL */
-    var hsv=hsvOf(c.color);
-    c.color=hsvToHex(+ev.target.value,hsv[1],hsv[2]);
-    bumpCategory(c);
-    row.querySelector(".sw").style.background=c.color;
-    row.querySelector(".spectrum").style.setProperty("--h",ev.target.value);
-    recolorEntries();
-    clearTimeout(nameTimer);
-    nameTimer=setTimeout(function(){ persist(); renderTotals(); },250);
-  }
+  if(ev.target.matches(".hue,.shade")) applyStrips(row,ev.target);
 });
-/* "change" (not "input") fires once, on release - the same "commit only
-   the final value, not every drag frame" rule the spectrum box's pointerup
-   follows, so rotating the hue strip counts as a custom pick for recent
-   colours exactly like a box drag does, and doesn't spam the list with
-   every intermediate hue the strip passed through en route. */
+/* "change" fires once, on release: only the final colour joins the recent ones */
 cats.addEventListener("change",function(ev){
-  if(!ev.target.classList.contains("hue")) return;
-  var row=ev.target.closest(".cat"); if(!row) return;
-  var c=catById(row.dataset.cat); if(!c) return;
+  if(!ev.target.matches(".hue,.shade")) return;
+  var row=ev.target.closest(".cat"), c=row&&catById(row.dataset.cat); if(!c) return;
   pushRecentColor(c.color);
+  clearTimeout(nameTimer);
+  persist(); renderTotals();
   refreshRecentsRow(row);
+  endStripDrag();
 });
 
-/* keeps every piece of the open picker (swatch, box gradient + dot, hue
-   strip) in sync with whatever the category's color actually is right now
-   - called after any interaction that can change c.color, so there's one
-   place that has to remember all four spots instead of four call sites
-   each remembering to update the others */
-/* last genuinely chromatic hue seen per category, this page session only -
-   NOT state, NOT localStorage, NOT synced. Exists because a hue is not
-   recoverable from an achromatic hex once one gets saved (S=0 or V=0
-   collapses hsvToHex's output to r=g=b, and hsvOf/hslOf can only report
-   h=0 for that, correctly - there really isn't a hue left to report) -
-   see dragHue below for the within-one-gesture half of this; this is the
-   across-separate-gestures half, for exactly the case dragHue can't cover:
-   a drag that STARTS after a previous drag already committed an achromatic
-   color, with nothing but that saved hex left to read from otherwise.
-   Deliberately kept out of state: categories sync via Drive, and anything
-   added to state.categories[i] inherits this file's full CRDT merge
-   discipline (updatedAt/updatedBy, tombstones, mergeRecords' six cases -
-   see SYNC-LESSONS.md) - disproportionate for a picker cosmetic that isn't
-   real user data. Accepted, disclosed gap: a category already saved
-   achromatic from a PAST session, touched for the first time this session
-   by dragging straight to another achromatic point with no chromatic step
-   in between, has nothing here to fall back to either - the hex genuinely
-   carries no hue by that point, and there's nowhere left to recover one
-   from short of the synced field this is deliberately not becoming. */
-var lastRealHue={};
-function syncPickerUI(row,hex){
-  var hsv=hsvOf(hex);
+/* Paints the open picker from the category's colour. `strip` is the one being dragged: the strips are then the
+   source, so they are not written back (rounding would make them creep). The row's chroma is read only from a
+   colour that came from somewhere else, for the same reason. A grey has no hue, so the hue strip stays put. */
+function syncPickerUI(row,hex,strip){
+  var hue=row.querySelector(".hue"), shade=row.querySelector(".shade"), o=oklchOf(hex);
   row.querySelector(".sw").style.background=hex;
-  var box=row.querySelector(".spectrum");
-  var dot=box.querySelector(".dot");
-  /* an achromatic hex (S=0 or V=0) has no recoverable hue - hsvOf reports
-     0 (red) for it, correctly (there genuinely isn't one to report), but
-     writing that into the hue strip/box gradient here would jerk them to
-     red just because the box is passing through black or grey, not
-     because anything touched the hue strip. Skipping the hue-dependent
-     writes leaves them exactly where the last genuinely chromatic frame
-     put them - holds the last real position, same fix direction as
-     dragHue below, applied to the display half of this bug. The dot IS
-     still updated unconditionally: S and V are both perfectly well-defined
-     at 0 - that's a real position, not an undefined one, unlike hue.
-     Stashing into lastRealHue here too, on the same condition, is what
-     makes it "kept fresh by literally every interaction that ever
-     produces a real hue" rather than only at drag boundaries. */
-  if(hsv[1]>0&&hsv[2]>0){
-    row.querySelector(".hue").value=hsv[0];
-    box.style.setProperty("--h",hsv[0]);
-    lastRealHue[row.dataset.cat]=hsv[0];
+  if(!strip){
+    row.dataset.chroma=Math.min(o[1],CHROMA_MAX);
+    if(o[1]>=CHROMA_GREY) hue.value=Math.round(o[2])%360;
+    shade.value=Math.round(o[0]*100);
   }
-  dot.style.left=(hsv[1]*100)+"%";
-  dot.style.top=((1-hsv[2])*100)+"%";
+  var C=+row.dataset.chroma, L=shade.value/100, h=+hue.value, i, hues=[], shades=[];
+  for(i=0;i<=12;i++) hues.push(oklchToHex(L,C<CHROMA_GREY?CHROMA_PICK:C,i*30));
+  for(i=0;i<=6;i++) shades.push(oklchToHex((SHADE_MIN+(SHADE_MAX-SHADE_MIN)*i/6)/100,C,h));
+  hue.style.background="linear-gradient(90deg,"+hues.join()+")";
+  shade.style.background="linear-gradient(90deg,"+shades.join()+")";
+  [].forEach.call(row.querySelectorAll(".presets button"),function(b){ b.setAttribute("aria-pressed",sameColor(b.dataset.hex,hex)); });
 }
-/* rebuilds just the recents row in place, not the whole picker via
-   renderCats() - a fresh custom pick should show up in "recently used"
-   right away (not just next time the panel happens to reopen), but a full
-   renderCats() would close the panel the user is mid-drag in, same reason
-   the preset-tap handler avoids it. Creates the row if this is the first
-   recent color a session has ever had (the initial render skips it
-   entirely when the list is empty). */
-function refreshRecentsRow(row){
-  var picker=row.querySelector(".picker");
-  var recents=state.settings.recentColors||[];
-  var el=picker.querySelector(".recents");
-  if(!recents.length){ if(el) el.remove(); return; }
-  var html=recents.map(function(s){ return '<button data-hex="'+s+'" style="background:'+s+'" aria-label="Use '+s+'"></button>'; }).join("");
-  if(el){ el.innerHTML=html; return; }
-  el=document.createElement("div");
-  el.className="recents";
-  el.innerHTML=html;
-  picker.querySelector(".hue").insertAdjacentElement("afterend",el);
+function applyStrips(row,strip){
+  var c=catById(row.dataset.cat);
+  if(strip.classList.contains("hue")&&+row.dataset.chroma<CHROMA_GREY) row.dataset.chroma=CHROMA_PICK;
+  c.color=oklchToHex(row.querySelector(".shade").value/100,+row.dataset.chroma,+row.querySelector(".hue").value);
+  bumpCategory(c);
+  syncPickerUI(row,c.color,strip);
+  recolorEntries();
+  clearTimeout(nameTimer);
+  nameTimer=setTimeout(function(){ persist(); renderTotals(); },250);
 }
+function refreshRecentsRow(row){ row.querySelector(".recents").innerHTML=recentsHtml(); }
+
+/* Which strip is being dragged, for renderMaybeDeferred(). Hard rule 9: it is cleared by the release, by a
+   cancel, by "change", by the window losing focus, and by a timeout if a browser reports none of those. */
+var dragStrip=null, dragStripTimer=null, STRIP_DRAG_MAX_MS=15000;
+function beginStripDrag(strip){
+  dragStrip=strip;
+  clearTimeout(dragStripTimer);
+  dragStripTimer=setTimeout(endStripDrag,STRIP_DRAG_MAX_MS);
+}
+function endStripDrag(){
+  clearTimeout(dragStripTimer);
+  dragStrip=null;
+  if(renderPending){ renderPending=false; render(); }
+}
+cats.addEventListener("pointerdown",function(ev){ if(ev.target.matches(".hue,.shade")) beginStripDrag(ev.target); });
+/* after the browser's own input/change for the same release, so a waiting render can't swallow them */
+["pointerup","pointercancel","blur"].forEach(function(t){
+  window.addEventListener(t,function(){ if(dragStrip) setTimeout(endStripDrag,0); });
+});
 
 cats.addEventListener("click",function(ev){
   var row=ev.target.closest(".cat"); if(!row) return;
@@ -4300,11 +4219,6 @@ cats.addEventListener("click",function(ev){
     c.color=pre.dataset.hex;
     bumpCategory(c);
     syncPickerUI(row,c.color);
-    /* NOT renderCats() - rebuilding #cats would close the just-opened
-       picker (fresh markup starts every .picker hidden), same reason the
-       name-input handler above avoids it. The recents row (unaffected by
-       a preset tap anyway, since presets never join recents) picks up any
-       stale ordering next time the panel is naturally reopened. */
     recolorEntries(); persist(); renderTotals();
     return;
   }
@@ -4334,109 +4248,7 @@ cats.addEventListener("click",function(ev){
   }
 });
 
-/* ---------------- spectrum box drag ---------------- */
-/* Pointer Events (not the touch/mouse split the grid's own drag uses below)
-   - this is new interaction logic with no existing gesture code to share
-   (the grid's drag is a day/time-slot hold-then-commit, a different
-   coordinate space entirely - see CLAUDE.md's note on this). setPointerCapture
-   means .spectrum keeps receiving pointermove/pointerup for this pointer
-   even if it leaves the box mid-drag, so a fast drag to the box's edge
-   doesn't lose the gesture. touch-action:none on .spectrum (styles.css)
-   is what stops the page from also trying to scroll/zoom a touch that
-   started here - a plain CSS declaration, not a manual touchmove
-   preventDefault(), because unlike the gridscroll bug in backlog item 10,
-   .spectrum has no overflow/scroll of its own to accidentally become a
-   competing scroll container; there's nothing here for touch-action:none
-   to fight. */
-var dragBox=null, dragHue=0, pickTimer=null;
-function spectrumPointAt(box,ev){
-  var r=box.getBoundingClientRect();
-  var x=Math.min(Math.max((ev.clientX-r.left)/r.width,0),1);
-  var y=Math.min(Math.max((ev.clientY-r.top)/r.height,0),1);
-  return [x,1-y]; // [saturation, value] - value is inverted since y=0 is the box's top (brightest)
-}
-/* captures the hue ONCE, before a drag can ever touch an achromatic point -
-   see applyBoxPoint below for why re-deriving it mid-drag was the actual
-   bug. Split out from the pointerdown listener (not just inlined there) so
-   a test can call the exact same capture step a real drag does.
-   Trusts c.color's own hue only when c.color is CURRENTLY chromatic - a
-   drag starting right after a previous one committed an achromatic color
-   hits the identical "no recoverable hue" problem dragHue alone doesn't
-   cover, since it only protects the inside of one gesture, not the start
-   of the next one. Falls back to lastRealHue (see its own comment above)
-   for exactly that case; 0 only if this category has never had a real hue
-   observed this session either - an accepted, disclosed gap, not a fix
-   left half-done. */
-function beginSpectrumDrag(row){
-  var c=row&&catById(row.dataset.cat); if(!c){ dragHue=0; return; }
-  var hsv=hsvOf(c.color);
-  dragHue=(hsv[1]>0&&hsv[2]>0)?hsv[0]:(lastRealHue[row.dataset.cat]!==undefined?lastRealHue[row.dataset.cat]:0);
-}
-/* the real per-frame state mutation, decoupled from spectrumPointAt's
-   getBoundingClientRect so it's directly testable with a hand-picked [s,v]
-   pair - this sandbox's iframe is display:none, which zeroes every
-   element's layout rect (see the modal-scroll-lock note elsewhere in this
-   file), so geometry-dependent input can't be exercised here, but the
-   actual colour math can be, and that's what the achromatic-hue bug lived
-   in, not the geometry.
-   USES dragHue, NOT hsvOf(c.color)[0] - that was the bug. c.color's own
-   hue is not recoverable once a drag frame lands on S=0 or V=0: hsvToHex
-   collapses to an achromatic hex there (v*s=0 zeroes chroma regardless of
-   h), and hsvOf/hslOf's hue math can only report h=0 for any achromatic
-   RGB (r=g=b) - correct math, since an achromatic colour genuinely has no
-   hue, but re-reading it as the source of truth for the NEXT frame meant
-   one drag frame landing on black or grey silently snapped every
-   following frame in that same gesture to red, corrupting c.color itself,
-   not just a display value - a real hue never held past that point,
-   confirmed by tracing rather than assumed. dragHue is captured once at
-   drag-start (beginSpectrumDrag, called from pointerdown below) and reused
-   for the whole gesture instead, so it can't be knocked out by anything
-   the drag itself produces. */
-function applyBoxPoint(row,sv,commit){
-  var c=catById(row.dataset.cat); if(!c) return;
-  c.color=hsvToHex(dragHue,sv[0],sv[1]);
-  bumpCategory(c);
-  syncPickerUI(row,c.color);
-  recolorEntries();
-  clearTimeout(pickTimer);
-  if(commit){
-    pushRecentColor(c.color);
-    refreshRecentsRow(row);
-    persist(); renderTotals();
-  }else{
-    pickTimer=setTimeout(function(){ persist(); renderTotals(); },250);
-  }
-}
-function applyBoxDrag(box,ev,commit){
-  var row=box.closest(".cat"); if(!row) return;
-  applyBoxPoint(row,spectrumPointAt(box,ev),commit);
-}
-cats.addEventListener("pointerdown",function(ev){
-  var box=ev.target.closest(".spectrum"); if(!box) return;
-  ev.preventDefault();
-  box.setPointerCapture(ev.pointerId);
-  dragBox=box;
-  beginSpectrumDrag(box.closest(".cat"));
-  applyBoxDrag(box,ev,false);
-});
-cats.addEventListener("pointermove",function(ev){
-  if(!dragBox) return;
-  applyBoxDrag(dragBox,ev,false);
-});
-function endBoxDrag(ev){
-  if(!dragBox) return;
-  applyBoxDrag(dragBox,ev,true);
-  dragBox=null;
-  /* flush a render deferred by renderMaybeDeferred() while this drag was
-     active - see its own comment for why deferring alone isn't the fix:
-     without renderCats()'s own picker-preserving half (A), this render
-     would just close the panel right now instead of mid-drag. */
-  if(renderPending){ renderPending=false; render(); }
-}
-cats.addEventListener("pointerup",endBoxDrag);
-cats.addEventListener("pointercancel",endBoxDrag);
-
-/* Dragging inside the box and releasing outside the row must not close the
+/* Dragging inside the picker and releasing outside the row must not close the
    picker - the same shape as item 5's sheet-drag fix and the scrim's own
    wireOutsideClose (see app.js's other scrims), applied here to the
    document-level "click outside .cat closes every open picker" listener
@@ -4455,7 +4267,7 @@ document.addEventListener("click",function(ev){
 });
 
 document.getElementById("addCat").addEventListener("click",function(){
-  var c={id:uid(),name:"",color:SWATCHES[state.categories.length%SWATCHES.length]};
+  var c={id:uid(),name:"",color:nextColor()};
   bumpCategory(c);
   state.categories.push(c);
   persist(); renderCats(); renderTotals();
@@ -5215,9 +5027,10 @@ function weekdayEvidence(wdc){
 /* a category's colour as a square dot before a step; grey for no category or a deleted one. The colour is never the only
    signal: the category text stays (shown when it differs from the label). The colour comes from the user's own category
    record and is only used if it is a plain hex colour. */
-function catColor(catId){ var c=catId&&catById(catId); return (c&&typeof c.color==="string"&&/^#[0-9a-fA-F]{3,8}$/.test(c.color))?c.color:null; }
+/* its own name: as a second catColor() it silently replaced the grid's, and uncategorised blocks lost their grey */
+function catDotColor(catId){ var c=catId&&catById(catId); return (c&&typeof c.color==="string"&&/^#[0-9a-fA-F]{3,8}$/.test(c.color))?c.color:null; }
 function catNameOf(catId){ var c=catId&&catById(catId); return c?c.name:"No category"; }
-function dotHtml(catId){ return '<span class="sugg-dot" style="background:'+(catColor(catId)||"var(--none)")+'"></span>'; }
+function dotHtml(catId){ return '<span class="sugg-dot" style="background:'+(catDotColor(catId)||"var(--none)")+'"></span>'; }
 function stepsHtml(steps){
   return steps.map(function(t){
     var name=t.label||t.catName,cat=normLabel(name)!==normLabel(t.catName)?'<span class="sugg-cat">'+escapeHtml(t.catName)+'</span>':"";
@@ -5696,18 +5509,16 @@ if(TEST_MODE){
     updateCloseoutAvailability:updateCloseoutAvailability,
     catById:catById,
     nowIso:nowIso,
-    hslToHex:hslToHex,
-    hslOf:hslOf,
-    hueOf:hueOf,
-    hsvOf:hsvOf,
-    hsvToHex:hsvToHex,
+    oklchOf:oklchOf,
+    oklchToHex:oklchToHex,
+    inkOn:inkOn,
+    contrast:contrast,
+    nextColor:nextColor,
     pushRecentColor:pushRecentColor,
-    beginSpectrumDrag:beginSpectrumDrag,
-    applyBoxPoint:applyBoxPoint,
-    setDragBoxForTest:function(el){ dragBox=el; },
-    getDragBoxForTest:function(){ return dragBox; },
+    beginStripDrag:beginStripDrag,
+    endStripDrag:endStripDrag,
+    getDragStripForTest:function(){ return dragStrip; },
     isRenderPending:function(){ return renderPending; },
-    flushPendingRenderForTest:function(){ if(renderPending){ renderPending=false; render(); } },
     getRecentColors:function(){ return state.settings.recentColors; },
     getSwatches:function(){ return SWATCHES; },
     getDeviceId:getDeviceId,
