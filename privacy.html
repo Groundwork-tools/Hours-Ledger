@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy — Hours Ledger</title>
-<meta name="description" content="What Hours Ledger's optional Google Drive sync can see, what it's for, and where your data actually lives.">
+<meta name="description" content="What Hours Ledger's optional sync stores, what it's for, and where your data actually lives.">
 <meta name="theme-color" content="#FAFAF7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23FAFAF7'/%3E%3Crect x='4' y='5' width='24' height='4' fill='%2316211B'/%3E%3Crect x='4' y='13' width='16' height='4' fill='%232F6B4F'/%3E%3Crect x='4' y='21' width='9' height='4' fill='%23B23A2F'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,28 +36,28 @@
 
   <div class="privacywrap">
     <h2>Privacy</h2>
-    <p class="lede">Short version: nothing you log ever leaves your browser, unless you choose to connect Google Drive sync. This page is about that one exception — what it can see, what it's for, and where your data actually ends up.</p>
+    <p class="lede">Short version: nothing you log leaves your browser unless you sign in to sync. This page is about that one exception: what it sends, what it's for, and where it ends up.</p>
 
     <h2>What this app touches</h2>
-    <p>Drive sync asks for Google's <code>drive.file</code> scope, and nothing broader. That scope only lets Hours Ledger see files it created itself — never anything else already in your Drive, and never your photos, documents, or other apps' files.</p>
+    <p>Sync sends your entries, categories, weekly verdicts, close-out notes, day highlights and saved sessions, and nothing else on your device.</p>
 
     <h2>What it's used for</h2>
-    <p>Connecting Drive lets your own logged weeks — entries, categories, weekly verdicts, and close-out notes — sync between your own devices, so a week logged on your phone shows up on your laptop, and the other way around.</p>
+    <p>It keeps your own devices in step, so a week logged on your phone shows up on your laptop, and the other way around.</p>
 
     <h2>Where it's stored</h2>
-    <p>Two places, both yours: your own Google Drive, in the one file this app creates there, and your own browser's local storage. There is no server behind Hours Ledger. Nothing under my control ever receives, stores, or is able to read this data — I have no access to it at all.</p>
-    <p>Connecting Drive also adds a few small bookkeeping fields to your locally stored entries and categories — which device last touched a record, and when — so that syncing between two devices can merge changes safely instead of guessing. These fields only get added once you actually connect; if you never press "Connect Drive," none of this exists in your data at all.</p>
+    <p>Two places: your own browser's local storage, and one private database at Cloudflare that belongs to this app and can only be read after signing in with its password. Whoever runs the app can read that database.</p>
+    <p>Sync also adds a few small bookkeeping fields to your records: which device last changed one, and when. They let two devices merge changes safely instead of guessing. They only appear once you sign in. Signing in sets one cookie, used only to keep you signed in.</p>
 
     <h2>Sharing</h2>
     <p>Never shared, sold, or sent to any third party. Nothing is collected beyond what's needed to sync your own weeks between your own devices.</p>
 
-    <p>Saved sessions (a named run of blocks you can log on any day) are stored on your device like everything else, and sync with the rest of your weeks only if you connect Drive. Saving, logging and renaming a session happen in your browser; nothing is sent anywhere to do it.</p>
+    <p>Saved sessions (a named run of blocks you can log on any day) are stored on your device like everything else, and sync with the rest of your weeks only if you sign in to sync. Saving, logging and renaming a session happen in your browser; nothing is sent anywhere to do it.</p>
     <p>Spotting patterns in what you have logged (for example something you do at about the same time every Friday) happens in your browser and only ever proposes a session; it never logs anything for you, and nothing is sent anywhere to do it. Choosing &ldquo;Not now&rdquo; on a suggestion is remembered on this device only.</p>
 
     <p>"Export week" saves the week on screen as a file on your own device. It is made in your browser and nothing is sent anywhere; what you do with the file afterwards is up to you.</p>
 
     <h2>Disconnecting</h2>
-    <p>You can disconnect Drive sync at any time from the app. Disconnecting only stops syncing — it never deletes anything already saved locally in your browser.</p>
+    <p>Clearing this site's cookies signs the device out. That only stops syncing; signing out never deletes anything already saved locally in your browser.</p>
 
     <h2>Questions</h2>
     <p>Email <a href="mailto:sebastian.vesterholm@gmail.com">sebastian.vesterholm@gmail.com</a>.</p>

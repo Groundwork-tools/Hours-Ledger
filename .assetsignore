@@ -1,0 +1,7 @@
+# Only the files the app needs go online; everything else in the repo stays out.
+*
+!index.html
+!app.js
+!styles.css
+!privacy.html
+!og-image.png

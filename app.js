@@ -1771,20 +1771,13 @@ function fakeDriveReset(){
   localStorage.setItem(FAKE_DRIVE_KEY,JSON.stringify(null));
 }
 
-/* ---------------- Google Drive OAuth (Google Identity Services token client) ----------------
-   Browser-side token flow only - no backend, no client secret ever exists to
-   leak, since a server holding one is exactly the runtime dependency and the
-   data-custody problem hard rules 2 and 4 forbid. GOOGLE_CLIENT_ID is a public
-   identifier, safe to commit (see SYNC-LESSONS.md's OAuth setup notes - it's
-   the Client ID, not a secret). Nothing in this block ever runs under
-   TEST_MODE - not the script load, not the token request - so a test run
-   can't prompt a real Google sign-in by construction, the same standard as
-   the fake Drive functions above. */
-var GOOGLE_CLIENT_ID="433503856869-1o7ut58622smr9rb7j8mqmsv6n2tfd4p.apps.googleusercontent.com";
-var DRIVE_SCOPE="https://www.googleapis.com/auth/drive.file";
-var DRIVE_FILE_NAME="hours-ledger-sync.json";
-var ACCESS_TOKEN_KEY=TEST_MODE?"hours-ledger-access-token-TESTMODE":"hours-ledger-access-token";
-
+/* ---------------- sign-in ----------------
+   The server (cloud/src/worker.js) keeps the login in a cookie this page cannot read (HttpOnly) and that the server renews while
+   it is in use, so there is nothing to refresh every hour as there was with Google. This key only remembers "this device has
+   signed in"; the server has the last word, and a 401 clears it (showDriveSyncFailed).
+   Many names below still say "Drive". They mean "the remote": the sync code and its tests were built around them and only the
+   transport under them changed. Nothing in this file talks to Google any more. */
+var ACCESS_TOKEN_KEY=TEST_MODE?"hours-ledger-access-token-TESTMODE":"hours-ledger-signed-in-v1";
 function getCachedToken(){
   try{
     var t=JSON.parse(readStore(ACCESS_TOKEN_KEY));
@@ -1795,233 +1788,20 @@ function getCachedToken(){
 function cacheToken(token,expiresInSec){
   writeStore(ACCESS_TOKEN_KEY,JSON.stringify({token:token,expiresAt:Date.now()+expiresInSec*1000}));
 }
-/* null = no load in flight; an array = one is, and everything in it is
-   waiting on the SAME script tag to settle. Without this, two callers
-   landing close together (the page-load pre-warm below and a real
-   interactive tap, most likely right after mobile Chrome silently
-   discards and reloads a long-backgrounded tab - see CLAUDE.md's backlog
-   for the real-device trace this came from) each fail the "already
-   loaded" check and inject their OWN <script src="...gsi/client">, so
-   Google's own setup code runs twice in one document - a plausible
-   source of a malformed request neither caller intended. This queue is
-   shared by both real callers and the TEST_MODE fake path below, so a
-   test exercises the actual de-dup logic, not a copy of it. */
-var gisScriptCallbacks=null;
-/* TEST_MODE only - stand in for window.google.accounts.oauth2 existing
-   and for "a real <script> tag would have been created here", since no
-   real script (and no real network request) is ever allowed to load
-   under TEST_MODE, same standard as every other real Google interaction
-   in this file. TEST_MODE_GIS_LOAD_COUNT lets a test assert that two
-   racing callers collapsed into exactly one load attempt, not two. */
-var TEST_MODE_GIS_LOADED=false, TEST_MODE_GIS_LOAD_COUNT=0;
-function gisScriptAlreadyLoaded(){
-  return TEST_MODE?TEST_MODE_GIS_LOADED:!!(window.google&&window.google.accounts&&window.google.accounts.oauth2);
-}
-/* settles every callback queued behind the one load attempt, in order,
-   then clears the queue BEFORE calling any of them - so if a queued
-   callback itself calls loadGisScript again, it sees accurate state
-   (this load already finished) rather than "still in flight" and
-   deadlocks waiting on something that's already done. A script element's
-   load/error events are a browser-guaranteed exactly-one-fires pair, so
-   - unlike GIS's own token callback elsewhere in this file - no timeout
-   backstop is needed here to guarantee this runs. */
-function settleGisScriptLoad(err){
-  var queued=gisScriptCallbacks;
-  gisScriptCallbacks=null;
-  queued.forEach(function(fn){ fn(err); });
-}
-/* TEST_MODE only - the test's own hand on the one thing that would
-   otherwise be a real network event. Mirrors setTestHangToken's shape:
-   nothing resolves on its own under TEST_MODE, only this. */
-function resolveTestGisScriptLoad(err){
-  if(!TEST_MODE) throw new Error("resolveTestGisScriptLoad is TEST_MODE only");
-  if(!err) TEST_MODE_GIS_LOADED=true;
-  settleGisScriptLoad(err||null);
-}
-function loadGisScript(cb){
-  if(gisScriptAlreadyLoaded()){ cb(null); return; }
-  if(gisScriptCallbacks){ gisScriptCallbacks.push(cb); return; } /* a load is already in flight - queue behind it, don't start a second one */
-  gisScriptCallbacks=[cb];
-  if(TEST_MODE){ TEST_MODE_GIS_LOAD_COUNT++; return; } /* only resolveTestGisScriptLoad() ever settles this */
-  var s=document.createElement("script");
-  s.src="https://accounts.google.com/gsi/client";
-  s.onload=function(){ settleGisScriptLoad(null); };
-  s.onerror=function(){ settleGisScriptLoad(new Error("Couldn't load Google's sign-in script - check your connection")); };
-  document.head.appendChild(s);
-}
-/* cb(err, token). Caches the token in its own key, outside synced state,
-   same pattern as DEVICE_ID - a page reload within the token's ~1hr life
-   reuses it with no Google round-trip (GIS's silent-reauth path is
-   increasingly unreliable behind third-party-cookie blocking; this
-   sidesteps needing it at all for the common case, per SYNC-LESSONS.md).
-
-   interactive controls whether a missing/expired token is allowed to open
-   the real Google account picker. It must be false for every automatic
-   caller (the page-load and post-edit debounced syncs in scheduleDriveSync)
-   and true only for a real click (the connectDrive button, or the
-   pointerdown-delegated reconnect listener below) - this is the one thing
-   standing between "token expired" and an interactive OAuth prompt showing
-   up with no gesture behind it, which is the exact bug this exists to
-   close. A non-interactive caller with no valid cached token gets back an
-   error flagged needsReconnect instead of ever reaching
-   requestAccessToken(). */
-var TEST_MODE_HANG_TOKEN=false, TEST_MODE_LATE_SUCCESS_MS=null;
-/* GIS has no dedicated "the user closed the picker" signal - requestAccessToken's
-   own callback only fires on an actual completion (a token, or an explicit
-   access_denied from clicking something inside Google's own flow). Closing
-   the picker directly instead - the browser/OS close control, not a button
-   inside the Google page - means that callback can simply never come. See
-   CLAUDE.md's guard-flag rule: this wraps cb so it is GUARANTEED to fire
-   exactly once, regardless of whether the thing it's guarding ever finishes
-   on its own - the reset path can't depend on the async call completing.
-
-   10s, not the first version's 25s: a too-short timeout is safe here in a
-   way it usually isn't, because a genuine-but-late success still gets
-   cached by the real GIS callback regardless of whether this timeout beat
-   it there (see the callback below) - so shortening this never loses a
-   real sign-in, it only risks the rare case of needing one extra tap if a
-   real flow is unusually slow. This is the GUARANTEED backstop; the focus
-   fast path below is what makes the common case fast, not this number. */
-var GIS_RECONNECT_TIMEOUT_MS=TEST_MODE?150:10000;
-/* how long to wait after the window regains focus before treating that as
-   a likely dismiss - long enough that a real callback arriving at nearly
-   the same moment still wins the race and is used instead. */
-var FOCUS_FASTPATH_GRACE_MS=TEST_MODE?20:500;
-/* guarantees cb(err,token) fires exactly once, whichever comes first: the
-   real callback, or this timeout. Only decides WHETHER cb gets called -
-   callers still do their own caching etc. before calling the returned
-   function, so a genuine-but-late success (arriving after the timeout
-   already gave up) still gets cached even though cb won't fire a second
-   time - the next attempt just works instead of prompting again.
-
-   The returned function reports back whether THIS call was the one that
-   actually won (true) or was discarded as a late/duplicate arrival
-   (false) - callers that only cache on a late success and stop there
-   leave the rest of the app's state (the button, driveNeedsReconnect,
-   whether a sync actually ran) frozen at whatever it was when the early
-   resolution fired, silently wrong until some unrelated future trigger
-   happens to notice the cached token. See handleTokenSuccess below,
-   which uses this to close that gap - caching alone isn't the same
-   promise as the UI being honest about what just happened. */
-function withGisTimeout(cb){
-  var settled=false;
-  console.log("[drive] withGisTimeout: armed, "+GIS_RECONNECT_TIMEOUT_MS+"ms backstop");
-  var timeoutId=setTimeout(function(){
-    if(settled){ console.log("[drive] withGisTimeout: timer fired but already settled - no-op"); return; }
-    settled=true;
-    console.log("[drive] withGisTimeout: BACKSTOP TIMEOUT FIRED - real callback never came, calling back with a dismissed error");
-    var e=new Error("Drive sign-in didn't complete - closed or timed out");
-    e.dismissed=true;
-    cb(e);
-  },GIS_RECONNECT_TIMEOUT_MS);
-  return function(err,token){
-    if(settled){ console.log("[drive] withGisTimeout: real callback arrived but this was already settled - discarding cb call (token, if any, was still cached by the caller)"); return false; }
-    settled=true;
-    clearTimeout(timeoutId);
-    console.log("[drive] withGisTimeout: settled by "+(err?"an error: "+err.message:"a real token")+" - calling back now");
-    cb(err,token);
-    return true;
-  };
-}
-function markSigningIn(){
-  document.getElementById("connectDrive").disabled=true;
-  document.getElementById("connectDrive").textContent="Drive: signing in…";
-}
-/* wraps an already-armed settle (from withGisTimeout) with the focus-
-   regained fast path, and flips the button to "signing in" state.
-   Shared by both TEST_MODE's hang simulation and the real branch below
-   so a test genuinely exercises this exact code, not a re-implementation
-   of it (see SYNC-LESSONS.md's test-isolation notes) - the first version
-   of this had the fast path wired only into the real branch, so
-   selftest.html's synthetic focus event had nothing listening for it and
-   silently fell through to the backstop timeout instead, which would
-   have hidden a real bug in the fast path if there ever was one.
-
-   Fast path reasoning: the parent tab regaining focus normally means the
-   popup just closed, since a real OAuth popup steals focus while it's
-   open. This is a HINT, not the mechanism - the timeout inside
-   withGisTimeout() is the actual guarantee. Two known ways this signal
-   can mislead, both handled safely rather than avoided: (1) false
-   positive - alt-tabbing away and back while the picker is still
-   genuinely open looks identical to a close; harmless here because a
-   genuine-but-late success still gets cached regardless of which path
-   "gave up" first (see withGisTimeout's own doc comment), so a wrongly-
-   early resolution never loses real sign-in work, it just means the
-   button re-offers a tap that turns out to be unnecessary once the
-   still-open flow finishes on its own. (2) doesn't fire at all if GIS
-   ever uses FedCM instead of a real popup window in this browser - no
-   separate window, no focus signal, no fast path - which is exactly why
-   the timeout backstop has to stay regardless of how reliable this
-   feels in testing. Do not delete the timeout on the theory that this
-   makes it redundant. */
-function armFocusFastPath(rawSettle){
-  markSigningIn();
-  var focusHandler=null;
-  function clearFocusListener(){ if(focusHandler){ window.removeEventListener("focus",focusHandler); focusHandler=null; } }
-  function settle(err,token){ clearFocusListener(); return rawSettle(err,token); }
-  focusHandler=function(){
-    clearFocusListener();
-    setTimeout(function(){
-      console.log("[drive] focus fast path: window regained focus - treating as a likely dismiss (no-op if something else already resolved this first)");
-      var e=new Error("Drive sign-in didn't complete - closed or timed out");
-      e.dismissed=true;
-      e.viaFocus=true; /* distinguishes "the fast path resolved this" from "the backstop timeout resolved this" - both look like an ordinary dismissed error otherwise, and selftest.html needs to tell them apart rather than infer it from timing, which virtual-time test runs can't measure reliably */
-      settle(e);
-    },FOCUS_FASTPATH_GRACE_MS);
-  };
-  window.addEventListener("focus",focusHandler);
-  return settle;
-}
-/* handles an arriving real token, whether it's the attempt's actual
-   resolution or a genuine success that shows up after the fast path or
-   backstop already gave up on it. Real-device testing found: caching the
-   late token alone (the previous version of this) left the button
-   reading "Drive: tap to resume syncing" - false - for an indefinite
-   window after the user had actually finished signing in, until some
-   unrelated future tap or a reload happened to notice the cached token.
-   Same shape as the bug this whole flow exists to fix, just narrower:
-   the app's own state lying about itself. settle()'s return value (true
-   only for whichever call actually won) is what tells the two cases
-   apart; on a late arrival, there's no cb left to call (the caller
-   already moved on), so the only way to make the button honest again is
-   to actually run a sync - runDriveSync(false) rather than
-   scheduleDriveSync(), so it happens immediately instead of behind
-   another debounce on top of however late this already was. Safe to
-   call directly: driveSyncInFlight was already reset to false when the
-   early resolution ran its own err branch. */
-function handleTokenSuccess(settle,token,expiresInSec){
-  cacheToken(token,expiresInSec);
-  var wasFirst=settle(null,token);
-  if(!wasFirst){
-    console.log("[drive] handleTokenSuccess: a real token arrived after this attempt was already resolved (fast path or backstop) - cached, but the button was left showing the old state. Running a catch-up sync now instead of waiting for an unrelated future trigger to notice.");
-    runDriveSync(false);
-  }
-}
 function needsReconnectError(){
-  var e=new Error("Drive needs you to reconnect");
+  var e=new Error("sign in to sync");
   e.needsReconnect=true;
   return e;
 }
-/* TEST_MODE only. Off (the default): getAccessToken returns a fake token without reading the cache, as it always has. On: it
-   reads the real token cache and refuses a non-interactive call with no valid token, exactly as production does below, so the
-   expired-token branch can be tested. Structural limit: with the switch on, the TEST_MODE branch still returns in every case
-   (cached token, refusal, or the fake token for an interactive tap) BEFORE reaching loadGisScript or google.accounts, so it
-   cannot open a sign-in or reach googleapis.com. */
-var TEST_MODE_REAL_TOKEN_CACHE=false;
+/* TEST_MODE only. Off (the default): getAccessToken returns a fake token without reading the cache. On: it reads the real cache
+   and refuses a non-interactive call when signed out, exactly as production does, so that branch can be tested. */
+var TEST_MODE_REAL_TOKEN_CACHE=false, TEST_MODE_SIGNIN_FAILS=false;
+/* cb(err, token), always called straight away: it never opens the sign-in sheet and never waits for a person, so nothing can be
+   left hanging on an answer that does not come (hard rule 9). connectDrive and runDriveSync(true) open the sheet themselves,
+   before they start anything. */
 function getAccessToken(cb,interactive){
-  console.log("[drive] getAccessToken called: interactive="+interactive+" TEST_MODE="+TEST_MODE);
   if(TEST_MODE){
-    if(interactive&&TEST_MODE_HANG_TOKEN){
-      var settle0=armFocusFastPath(withGisTimeout(cb));
-      /* simulates a real GIS callback that eventually arrives on its own,
-         after the fast path or backstop has already resolved this attempt
-         one way - exercises handleTokenSuccess's own late-arrival catch-up
-         path with the real function, not a re-implementation of it */
-      if(TEST_MODE_LATE_SUCCESS_MS!=null){
-        setTimeout(function(){ handleTokenSuccess(settle0,"fake-late-token-"+getDeviceId(),3600); },TEST_MODE_LATE_SUCCESS_MS);
-      }
-      return; /* otherwise never resolves on its own - only the timeout (or a synthetic focus event, in tests) ever calls back */
-    }
+    if(TEST_MODE_SIGNIN_FAILS){ cb(new Error("sign-in failed (test)")); return; }
     if(TEST_MODE_REAL_TOKEN_CACHE){
       var tc=getCachedToken();
       if(tc){ cb(null,tc); return; }
@@ -2031,45 +1811,17 @@ function getAccessToken(cb,interactive){
     return;
   }
   var cached=getCachedToken();
-  console.log("[drive] getAccessToken: cached token "+(cached?"found, using it, no network/popup":"not found"));
-  if(cached){ cb(null,cached); return; }
-  if(!interactive){
-    console.log("[drive] getAccessToken: non-interactive with no cached token - refusing to open the picker, returning needsReconnect");
-    cb(needsReconnectError());
-    return;
-  }
-  console.log("[drive] getAccessToken: interactive, no cached token - proceeding to loadGisScript/requestAccessToken");
-  var settle=armFocusFastPath(withGisTimeout(cb));
-  loadGisScript(function(err){
-    if(err){ console.log("[drive] getAccessToken: loadGisScript failed: "+err.message); settle(err); return; }
-    try{
-      var client=google.accounts.oauth2.initTokenClient({
-        client_id:GOOGLE_CLIENT_ID,
-        scope:DRIVE_SCOPE,
-        callback:function(resp){
-          if(resp.error){ console.log("[drive] getAccessToken: GIS callback fired with an error: "+resp.error); settle(new Error(resp.error)); return; }
-          console.log("[drive] getAccessToken: GIS callback fired with a real token");
-          handleTokenSuccess(settle,resp.access_token,resp.expires_in);
-        }
-      });
-      console.log("[drive] getAccessToken: calling client.requestAccessToken() now - the picker should appear");
-      client.requestAccessToken();
-    }catch(e){ console.log("[drive] getAccessToken: requestAccessToken() threw synchronously: "+e.message); settle(e); }
-  });
+  if(cached) cb(null,cached); else cb(needsReconnectError());
 }
 
-/* ---------------- Google Drive network calls ----------------
-   Same TEST_MODE branch pattern as the fake Drive functions themselves -
-   checked first, inside the function, before any fetch() is constructed.
-   The file is found by searching on name every single time, never by
-   trusting a cached id (SYNC-LESSONS.md) - if more than one match turns up,
-   that's logged as a warning, not silently resolved, since it means two
-   histories may need reconciling by hand. */
+/* ---------------- network calls ----------------
+   Same TEST_MODE branch pattern as the fake Drive functions themselves - checked first, inside the function, before any fetch()
+   is constructed. */
 /* an HTTP failure from Drive, with the status kept as a number on the error (the message text is unchanged from before).
    describeDriveFailure() reads .status; nothing else does. The TEST_MODE fault injection below builds its errors with this
    same function, so a test exercises the real error shape, not a copy of it. */
 /* A Drive request that never settles (a connection that went silent: no answer, no error) left driveSyncInFlight true for the
-   life of the page, so every later sync and a tap on the "not on Drive yet" bar returned at runDriveSync's guard and did
+   life of the page, so every later sync and a tap on the "not synced yet" bar returned at runDriveSync's guard and did
    nothing (backlog 23(f), found by reading; hard rule 9: a guard flag needs a reset that does not depend on the guarded async
    operation finishing). Every Drive request now runs through driveTimed: after DRIVE_REQUEST_TIMEOUT_MS it is aborted
    (AbortController, so the browser drops the connection) and rejected with an error marked .timeout, which showDriveSyncFailed
@@ -2089,7 +1841,7 @@ function driveTimed(start){
       if(done) return;
       done=true;
       try{ if(ctl) ctl.abort(); }catch(e){}
-      var e=new Error("Drive did not answer within "+Math.round(DRIVE_REQUEST_TIMEOUT_MS/1000)+" s");
+      var e=new Error("The server did not answer within "+Math.round(DRIVE_REQUEST_TIMEOUT_MS/1000)+" s");
       e.timeout=true;
       reject(e);
     },DRIVE_REQUEST_TIMEOUT_MS);
@@ -2105,34 +1857,50 @@ function driveHttpError(what,status){
   e.status=status;
   return e;
 }
+/* What the server held the last time this page looked, by "type\nid". In memory only: a fresh page pulls everything once, then
+   only what changed. A record only ever moves to a newer rev, so an answer that arrives late cannot put an old one back. */
+var REMOTE_FIELDS={entries:ENTRY_FIELDS,categories:CATEGORY_FIELDS,verdicts:VERDICT_FIELDS,closeouts:CLOSEOUT_FIELDS,
+  dayHighlights:DAYHIGHLIGHT_FIELDS,sessions:SESSION_FIELDS};
+var remoteRecords={}, remoteRev=0, SERVER_MAX_WRITE=400;
+function rememberRemote(type,id,rev,data){
+  var k=type+"\n"+id;
+  if(!remoteRecords[k]||remoteRecords[k].rev<rev) remoteRecords[k]={type:type,rev:rev,data:data};
+}
+function serverCall(what,path,body){
+  if(TEST_MODE) return Promise.reject(new Error("serverCall never runs under TEST_MODE"));
+  return driveTimed(function(signal){ return fetch(path,{
+    method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",signal:signal,
+    headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined
+  }).then(function(r){
+    if(!r.ok) throw driveHttpError(what+" failed",r.status);
+    return r.json();
+  }); });
+}
+function pullRemote(){
+  return serverCall("Reading changes","/api/changes?since="+remoteRev).then(function(d){
+    d.records.forEach(function(r){ rememberRemote(r.type,r.id,r.rev,r.data); });
+    remoteRev=Math.max(remoteRev,d.rev);
+    return d.more?pullRemote():null;
+  });
+}
+/* Each sync works from its own copy of what was pulled (its "file id"). The write below names the versions in THAT copy, so a
+   change another device makes in between is refused by the server instead of being overwritten unseen (hard rule 7). */
 function driveFindFileId(token){
   if(TEST_MODE){
     if(TEST_MODE_DRIVE_HANG==="find") return driveTimed(testHungRequest);
     return Promise.resolve(fakeDriveRead()!==null?"fake-file-id":null);
   }
-  var q="name='"+DRIVE_FILE_NAME+"' and trashed=false";
-  return driveTimed(function(signal){ return fetch("https://www.googleapis.com/drive/v3/files?q="+encodeURIComponent(q)+"&fields=files(id,name)",{
-    headers:{Authorization:"Bearer "+token},signal:signal
-  }).then(function(r){
-    if(!r.ok) throw driveHttpError("Drive search failed",r.status);
-    return r.json();
-  }); }).then(function(data){
-    var files=data.files||[];
-    if(files.length>1) console.warn('Hours Ledger: found '+files.length+' Drive files named "'+DRIVE_FILE_NAME+'" - using the first; the rest may need reconciling by hand');
-    return files.length?files[0].id:null;
-  });
+  return pullRemote().then(function(){ return Object.assign({},remoteRecords); });
 }
 function driveReadFile(token,fileId){
   if(TEST_MODE){
     if(TEST_MODE_DRIVE_HANG==="read") return driveTimed(testHungRequest);
     return Promise.resolve(fakeDriveRead());
   }
-  return driveTimed(function(signal){ return fetch("https://www.googleapis.com/drive/v3/files/"+fileId+"?alt=media",{
-    headers:{Authorization:"Bearer "+token},signal:signal
-  }).then(function(r){
-    if(!r.ok) throw driveHttpError("Drive read failed",r.status);
-    return r.json();
-  }); });
+  var out={};
+  Object.keys(REMOTE_FIELDS).forEach(function(type){ out[type]=[]; });
+  Object.keys(fileId).forEach(function(k){ if(out[fileId[k].type]) out[fileId[k].type].push(fileId[k].data); });
+  return Promise.resolve(out);
 }
 function driveWriteFile(token,fileId,data){
   if(TEST_MODE){
@@ -2140,30 +1908,46 @@ function driveWriteFile(token,fileId,data){
        (a TypeError); a number is an HTTP status. Nothing here can reach the network: this whole branch returns before any fetch. */
     if(TEST_MODE_DRIVE_HANG==="write") return driveTimed(testHungRequest);
     if(TEST_MODE_DRIVE_FAULT==="network") return Promise.reject(new TypeError("Failed to fetch"));
-    if(typeof TEST_MODE_DRIVE_FAULT==="number") return Promise.reject(driveHttpError("Drive upload failed",TEST_MODE_DRIVE_FAULT));
+    if(typeof TEST_MODE_DRIVE_FAULT==="number") return Promise.reject(driveHttpError("Saving failed",TEST_MODE_DRIVE_FAULT));
     if(TEST_MODE_DRIVE_WRITE_DELAY) return new Promise(function(resolve){ setTimeout(function(){ fakeDriveWrite(data); resolve(fileId||"fake-file-id"); },TEST_MODE_DRIVE_WRITE_DELAY); });
     fakeDriveWrite(data); return Promise.resolve(fileId||"fake-file-id");
   }
-  var body=JSON.stringify(data);
-  function uploadContent(id){
-    return driveTimed(function(signal){ return fetch("https://www.googleapis.com/upload/drive/v3/files/"+id+"?uploadType=media",{
-      method:"PATCH",
-      headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-      body:body,signal:signal
-    }).then(function(r){
-      if(!r.ok) throw driveHttpError("Drive upload failed",r.status);
-      return id;
-    }); });
+  /* only records whose content differs. Comparing the stamps too would make two devices with the same content under different
+     stamps rewrite each other's row forever. */
+  var out=[],refused=0;
+  Object.keys(REMOTE_FIELDS).forEach(function(type){
+    data[type].forEach(function(r){
+      var seen=fileId[type+"\n"+r.id];
+      if(!seen||!sameContent(seen.data,r,REMOTE_FIELDS[type])) out.push({type:type,id:r.id,base:seen?seen.rev:0,data:r});
+    });
+  });
+  function next(from){
+    if(from>=out.length){
+      if(!refused) return Promise.resolve(fileId);
+      var e=new Error(refused+" records changed on the server meanwhile");
+      e.conflict=true;
+      return Promise.reject(e);
+    }
+    var part=out.slice(from,from+SERVER_MAX_WRITE),byKey={};
+    part.forEach(function(r){ byKey[r.type+"\n"+r.id]=r.data; });
+    return serverCall("Saving","/api/records",{records:part}).then(function(d){
+      d.saved.forEach(function(r){ rememberRemote(r.type,r.id,r.rev,byKey[r.type+"\n"+r.id]); });
+      refused+=d.refused.length;
+      return next(from+SERVER_MAX_WRITE);
+    });
   }
-  if(fileId) return uploadContent(fileId);
-  return driveTimed(function(signal){ return fetch("https://www.googleapis.com/drive/v3/files",{
-    method:"POST",
-    headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-    body:JSON.stringify({name:DRIVE_FILE_NAME}),signal:signal
-  }).then(function(r){
-    if(!r.ok) throw driveHttpError("Drive file creation failed",r.status);
-    return r.json();
-  }); }).then(function(created){ return uploadContent(created.id); });
+  return next(0);
+}
+/* Has another device changed anything? Asked every POLL_MS while the page is visible and when it comes back to the foreground, so
+   an entry made on the phone appears on an open laptop by itself. It only looks: the sync it starts does its own pull. Rows this
+   page wrote itself come back once and are recognised by their rev. */
+var POLL_MS=30000;
+function pollServer(){
+  if(TEST_MODE||!state.driveConnected||driveSyncInFlight||driveNeedsReconnect||document.visibilityState!=="visible") return;
+  serverCall("Reading changes","/api/changes?since="+remoteRev).then(function(d){
+    var news=d.more||d.records.some(function(r){ var k=remoteRecords[r.type+"\n"+r.id]; return !k||k.rev<r.rev; });
+    if(news) runDriveSync(false); else remoteRev=Math.max(remoteRev,d.rev);
+  }).catch(function(e){ if(e&&e.status===401&&!driveSyncInFlight) showDriveSyncFailed(e,false); /* anything else: the next poll or sync says so */ });
 }
 
 var state;
@@ -2237,7 +2021,7 @@ function storageUsageText(){
   function kb(n){ return Math.round(n*2/1024).toLocaleString("en-US")+" KB"; }
   return kb(total)+" used: "+rows.slice(0,3).map(function(r){ return r.k+" "+kb(r.n); }).join(", ");
 }
-/* ---------------- changes not on Drive yet ----------------
+/* ---------------- changes not synced yet ----------------
    Decision 2026-11-10 (CLAUDE.md, backlog 23 reversal): a real entry sat off Drive for 1h20 because one push failed, nothing
    retried, and the token then expired. Nothing recorded "this device has changes Drive has not seen", so nothing could say so.
    unsyncedCount is that record: every persist() on a connected device adds one, and only a push that actually landed takes
@@ -2271,7 +2055,7 @@ function updateUnsyncedBar(){
   var show=unsyncedBarShouldShow();
   b.hidden=!show;
   if(show){
-    b.textContent=unsyncedCount+(unsyncedCount===1?" change":" changes")+" not on Drive yet \u2014 tap to sync";
+    b.textContent=unsyncedCount+(unsyncedCount===1?" change":" changes")+" not synced yet \u2014 tap to sync";
   }else if(state.driveConnected&&unsyncedCount>0){
     unsyncedBarTimer=setTimeout(updateUnsyncedBar,Math.max(100,UNSYNCED_GRACE_MS-(Date.now()-unsyncedSince)+100));
   }
@@ -2292,11 +2076,11 @@ function clearUnsynced(covered){
 var NETWORK_ERROR_RE=/failed to fetch|load failed|networkerror|network request failed/i;
 function describeDriveFailure(e,fromMerge){
   var msg=(e&&e.message)?e.message:String(e);
-  if(e&&e.timeout) return {kind:"timeout",status:null,message:msg,reason:"Drive did not answer in time"};
-  if(fromMerge) return {kind:"merge",status:null,message:msg,reason:"could not merge with the Drive copy"};
+  if(e&&e.timeout) return {kind:"timeout",status:null,message:msg,reason:"The server did not answer in time"};
+  if(fromMerge) return {kind:"merge",status:null,message:msg,reason:"could not merge with the synced copy"};
   var st=(e&&typeof e.status==="number")?e.status:null;
-  if(st===401) return {kind:"auth",status:401,message:msg,reason:"Google rejected the sign-in, 401"};
-  if(st!==null) return {kind:"http",status:st,message:msg,reason:"Drive answered "+st};
+  if(st===401) return {kind:"auth",status:401,message:msg,reason:"the sign-in was rejected, 401"};
+  if(st!==null) return {kind:"http",status:st,message:msg,reason:"the server answered "+st};
   if(e instanceof TypeError&&NETWORK_ERROR_RE.test(msg)) return {kind:"network",status:null,message:msg,reason:"no connection"};
   return {kind:"other",status:null,message:msg,reason:"unexpected error"};
 }
@@ -2309,7 +2093,7 @@ function noteLocalSave(ok){
     if(storageOK&&!storageFullWarned){
       storageFullWarned=true;
       w.textContent="Not saved on this device: this browser's storage for this site is full ("+storageUsageText()+
-        "). This change exists in memory only and will be lost if you close or reload the app. Export a copy now. If Drive sync is connected it still goes to Drive.";
+        "). This change exists in memory only and will be lost if you close or reload the app. Export a copy now. If sync is on it still reaches the server.";
       w.style.display="block";
     }
   }else if(storageFullWarned){
@@ -2319,7 +2103,7 @@ function noteLocalSave(ok){
 }
 /* what the sync paths may claim once a push has landed */
 function syncedStatusText(){
-  return localSaveFailed?"On Drive, but not saved on this device — storage is full":"Synced with Drive";
+  return localSaveFailed?"Not saved on this device — storage is full (the server has it)":"Synced";
 }
 function persist(){
   shrinkOversizedUndo();
@@ -2394,7 +2178,7 @@ var driveNeedsReconnect=false, driveReconnectAttemptedThisSession=false, lastDri
    discover an expired cached token synchronously via getCachedToken() and
    want that reflected immediately, rather than waiting for the 2s-debounced
    runDriveSync() to be the first thing that notices (the window during
-   which the button still says "Drive: synced" while edits quietly aren't
+   which the button still says "Sync: up to date" while edits quietly aren't
    reaching Drive - the bug this whole change exists to close). The text
    here deliberately matches what runDriveSync()'s own error branch sets, so
    the two paths can't drift into showing different things for the same
@@ -2404,8 +2188,8 @@ var driveNeedsReconnect=false, driveReconnectAttemptedThisSession=false, lastDri
 function showDriveReconnectNeeded(){
   driveNeedsReconnect=true;
   var b=document.getElementById("connectDrive");
-  if(b){ b.disabled=false; b.textContent="Drive: tap to resume syncing"; }
-  setStatus("Drive: tap anywhere in the app to resume syncing",true);
+  if(b){ b.disabled=false; b.textContent="Sync: sign in again"; }
+  setStatus("Tap anywhere in the app to sign in and sync",true);
   updateUnsyncedBar();
 }
 /* The shared decision behind both the eager load check and the refocus
@@ -2435,12 +2219,13 @@ function driveCachedTokenPresentButExpired(){
 function connectDrive(){
   console.log("[drive] connectDrive() click handler ran. driveConnected="+state.driveConnected+" driveSyncInFlight="+driveSyncInFlight+" driveNeedsReconnect="+driveNeedsReconnect);
   if(state.driveConnected){ console.log("[drive] connectDrive: already connected, delegating to runDriveSync(true)"); runDriveSync(true); return; } /* already connected - button doubles as "sync now" */
+  if(!TEST_MODE&&!getCachedToken()){ openSignIn(connectDrive); return; }
   hideToast();
-  var proceed=confirm("Before connecting, it's worth exporting a copy as a backup first - Your data → Export a copy.\n\nContinue connecting Google Drive now?");
+  var proceed=confirm("Before the first sync, it's worth exporting a copy as a backup - Your data → Export a copy.\n\nSync this device now?");
   if(!proceed) return;
   snapshot("before Drive connect");
   var connectSnap=undoStack[undoStack.length-1];
-  setStatus("Connecting to Drive…");
+  setStatus("Connecting…");
   document.getElementById("connectDrive").disabled=true;
   getAccessToken(function(err,token){
     if(err){ driveConnectFailed(err); return; }
@@ -2462,7 +2247,7 @@ function connectDrive(){
       clearUndoHistoryAfterConnect(connectSnap);
       renderMaybeDeferred(); refreshHint();
       document.getElementById("connectDrive").disabled=false;
-      document.getElementById("connectDrive").textContent="Drive: syncing…";
+      document.getElementById("connectDrive").textContent="Sync: working…";
       /* appended to THIS toast, not a second showToast() call right after it -
          see describeCompressSweep's own comment for why a standalone second
          toast here would just silently clobber this one a moment later. The
@@ -2474,21 +2259,22 @@ function connectDrive(){
         " "+describeCompressSweep(syncResult.sweptCompress):"";
       driveWriteFile(token,res.fileId,{categories:syncResult.toPush.categories,entries:syncResult.toPush.entries,verdicts:syncResult.toPush.verdicts,closeouts:syncResult.toPush.closeouts,dayHighlights:syncResult.toPush.dayHighlights,sessions:syncResult.toPush.sessions}).then(function(){
         setStatus(syncedStatusText());
-        document.getElementById("connectDrive").textContent="Drive: synced";
+        document.getElementById("connectDrive").textContent="Sync: up to date";
         showToast("Connected — your weeks are syncing."+sweptNote,false);
       }).catch(function(){
         setStatus("Connected, first push failed",true);
-        document.getElementById("connectDrive").textContent="Drive: sync failed";
-        showToast("Connected, but the first push to Drive failed — it'll retry on the next change."+sweptNote,false);
+        document.getElementById("connectDrive").textContent="Sync: failed";
+        showToast("Connected, but the first sync failed — it'll retry by itself."+sweptNote,false);
+        scheduleSyncRetry();
       });
     }).catch(function(e){ driveConnectFailed(e); });
   },true);
 }
 function driveConnectFailed(e){
   document.getElementById("connectDrive").disabled=false;
-  document.getElementById("connectDrive").textContent="Connect Drive"; /* markSigningIn() may have left "Drive: signing in…" behind - revert to the real pre-attempt default so a retry click looks right */
-  setStatus("Couldn't connect to Drive",true);
-  showToast("Couldn't connect to Google Drive: "+e.message,false);
+  document.getElementById("connectDrive").textContent="Turn on sync";
+  setStatus("Couldn't connect",true);
+  showToast("Couldn't connect: "+e.message,false);
 }
 
 /* returns just the text fragment, not a shown toast - connectDrive() and
@@ -2517,6 +2303,7 @@ function describeCompressSweep(swept){
    failed merge (the same input fails the same way). Always non-interactive, so it can never open a sign-in window. The timer
    guards nothing (hard rule 9): every sync that starts cancels it, and the next failure or success decides again.
    null under TEST_MODE so other tests decide when a retry happens; setSyncRetryDelaysForTest turns it on. */
+var syncConflictCount=0;
 var syncRetryDelays=TEST_MODE?null:[5000,15000,60000,300000], syncRetryCount=0, syncRetryTimer=null;
 var DRIVE_SYNC_DEBOUNCE_MS=TEST_MODE?50:2000; /* real debounce would make every test wait 2s for no reason */
 function scheduleSyncRetry(){
@@ -2539,16 +2326,17 @@ function runDriveSync(manual){
     console.log("[drive] runDriveSync: BLOCKED at the guard - "+(!state.driveConnected?"not connected":"driveSyncInFlight is already true")+". Nothing else in this call happens.");
     return;
   }
+  if(manual&&!TEST_MODE&&!getCachedToken()){ driveReconnectAttemptedThisSession=true; openSignIn(function(){ runDriveSync(true); }); return; } /* one prompt from a stray tap, not one per tap */
   driveSyncInFlight=true;
   clearTimeout(syncRetryTimer);
   console.log("[drive] runDriveSync: guard passed, driveSyncInFlight set true, calling getAccessToken(interactive="+manual+")");
-  if(manual) setStatus("Syncing with Drive…");
+  if(manual) setStatus("Syncing…");
   /* manual doubles as "interactive" here - true for a real click (the
      connectDrive button, or the pointerdown-delegated reconnect listener
      below), false for the automatic page-load/post-edit debounce, which
      must never be allowed to open the account picker on its own. */
   getAccessToken(function(err,token){
-    console.log("[drive] runDriveSync: getAccessToken callback fired. err="+(err?err.message+" (needsReconnect="+!!err.needsReconnect+", dismissed="+!!err.dismissed+", viaFocus="+!!err.viaFocus+")":"none"));
+    console.log("[drive] runDriveSync: getAccessToken callback fired. err="+(err?err.message+" (needsReconnect="+!!err.needsReconnect+")":"none"));
     lastDriveSyncErr=err||null; /* exposed via __HL_TEST__ for tests that need to confirm WHICH mechanism resolved an attempt (focus fast path vs. backstop timeout), not just that something did */
     if(err){
       driveSyncInFlight=false;
@@ -2559,9 +2347,9 @@ function runDriveSync(manual){
          manual===false) never even tried, so it shouldn't block the next
          real tap from trying */
       if(manual) driveReconnectAttemptedThisSession=true;
-      document.getElementById("connectDrive").disabled=false; /* markSigningIn() may have disabled it - always reset here regardless of whether this particular attempt was interactive */
-      document.getElementById("connectDrive").textContent="Drive: tap to resume syncing";
-      setStatus(err.needsReconnect?"Drive: tap anywhere in the app to resume syncing":"Drive sync needs reconnecting",true);
+      document.getElementById("connectDrive").disabled=false;
+      document.getElementById("connectDrive").textContent="Sync: sign in again";
+      setStatus(err.needsReconnect?"Tap anywhere in the app to sign in and sync":"Sign in again to sync",true);
       updateUnsyncedBar();
       return;
     }
@@ -2593,16 +2381,22 @@ function runDriveSync(manual){
       return driveWriteFile(token,res.fileId,{categories:syncResult.toPush.categories,entries:syncResult.toPush.entries,verdicts:syncResult.toPush.verdicts,closeouts:syncResult.toPush.closeouts,dayHighlights:syncResult.toPush.dayHighlights,sessions:syncResult.toPush.sessions}).then(function(){
         driveSyncInFlight=false;
         lastDriveFailure=null;
-        syncRetryCount=0;
+        syncRetryCount=0; syncConflictCount=0;
         clearUnsynced(covered); /* only now, after the push has landed */
         /* something was saved while this push was running: its own debounced sync was turned away by the in-flight guard, so
            nothing else would ever push it (backlog 23(e)) */
         if(unsyncedCount>0) scheduleDriveSync();
         setStatus(syncedStatusText());
         document.getElementById("connectDrive").disabled=false;
-        document.getElementById("connectDrive").textContent="Drive: synced";
+        document.getElementById("connectDrive").textContent="Sync: up to date";
       });
-    }).catch(function(e){ showDriveSyncFailed(e,false); });
+    }).catch(function(e){
+      /* another device saved the same record first: not a failure, just pull again and merge. Three in a row falls back to the
+         ordinary failure path, whose retries are spaced out. */
+      if(e&&e.conflict&&syncConflictCount<3){ syncConflictCount++; driveSyncInFlight=false; runDriveSync(false); return; }
+      syncConflictCount=0;
+      showDriveSyncFailed(e,false);
+    });
   },manual);
 }
 /* The one place a failed sync is shown. Before 2026-11-10 the catch had no parameter: the cause (offline, a 401, a merge bug)
@@ -2621,10 +2415,10 @@ function showDriveSyncFailed(e,fromMerge){
   if(f.kind==="auth"){
     clearCachedToken();
     showDriveReconnectNeeded();
-    setStatus("Drive sign-in rejected ("+f.status+") — tap anywhere in the app to resume syncing",true);
+    setStatus("Sign-in rejected ("+f.status+") — tap anywhere in the app to sign in",true);
   }else{
-    document.getElementById("connectDrive").textContent="Drive: sync failed";
-    setStatus("Drive sync failed ("+f.reason+") — press the Drive button to sync again",true);
+    document.getElementById("connectDrive").textContent="Sync: failed";
+    setStatus("Sync failed ("+f.reason+") — press the Sync button to try again",true);
     if(f.kind!=="merge") scheduleSyncRetry();
   }
   updateUnsyncedBar();
@@ -5101,7 +4895,45 @@ document.getElementById("linkFile").addEventListener("click",function(){
 });
 
 document.getElementById("connectDrive").addEventListener("click",connectDrive);
-/* the button's connected-state text ("Drive: synced" vs. "tap to resume
+
+/* ---------------- sign-in sheet ---------------- */
+var signInEl=document.getElementById("signinScrim"), signInThen=null;
+function openSignIn(then){
+  if(signInEl.classList.contains("on")) return;
+  signInThen=then;
+  document.getElementById("signinError").textContent="";
+  document.getElementById("signinGo").disabled=false;
+  signInEl.classList.add("on"); lockBodyScroll();
+  document.getElementById("signinPassword").focus();
+}
+function closeSignIn(){
+  if(!signInEl.classList.contains("on")) return;
+  signInEl.classList.remove("on"); unlockBodyScroll();
+  document.getElementById("signinPassword").value="";
+  signInThen=null;
+}
+document.getElementById("signinCancel").addEventListener("click",closeSignIn);
+wireOutsideClose(signInEl,closeSignIn);
+wireScrimTouchBlock(signInEl);
+document.addEventListener("keydown",function(ev){ if(ev.key==="Escape") closeSignIn(); });
+document.getElementById("signinForm").addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var go=document.getElementById("signinGo"),err=document.getElementById("signinError");
+  if(go.disabled) return;
+  go.disabled=true; err.textContent="";
+  serverCall("Sign-in","/api/login",{password:document.getElementById("signinPassword").value}).then(function(){
+    cacheToken("signed-in",10*365*86400);
+    var then=signInThen;
+    closeSignIn();
+    driveNeedsReconnect=false; driveReconnectAttemptedThisSession=false;
+    if(then) then();
+  }).catch(function(e){
+    go.disabled=false; /* serverCall always settles (driveTimed), so the button can't stay dead */
+    err.textContent=e&&e.status===401?"Wrong password.":e&&e.status===429?"Too many attempts. Try again in 15 minutes.":
+      e&&e.status===503?"The server has no password set yet.":"Couldn't reach the server. Check your connection and try again.";
+  });
+});
+/* the button's connected-state text ("Sync: up to date" vs. "tap to resume
    syncing") is decided by the eager token check near the bottom of this
    file, after setStatus() - doing it here would just be overwritten by that
    setStatus() call a few lines later anyway. */
@@ -5136,7 +4968,7 @@ document.addEventListener("pointerdown",function(ev){
 /* A cached token lives ~1hr; a tab (a pinned phone tab especially) easily
    sits open longer than that. Nothing re-checks expiry while the tab just
    sits there - the next edit's debounced sync would eventually notice, but
-   not until then, and the button keeps saying "Drive: synced" meanwhile,
+   not until then, and the button keeps saying "Sync: up to date" meanwhile,
    the same lie the eager load check above removes for a reload. Re-run the
    same synchronous check whenever the tab is brought back to the
    foreground, so a token that lapsed while the user was away shows as
@@ -5164,6 +4996,7 @@ function retryUnsyncedOnForeground(){
 }
 function recheckDriveToken(){
   if(surfaceDriveReconnectIfTokenLapsed()) return;
+  pollServer();
   retryUnsyncedOnForeground();
 }
 document.getElementById("unsyncedBar").addEventListener("click",function(){ runDriveSync(true); }); /* the tap is the user gesture the reconnect needs */
@@ -5242,13 +5075,13 @@ function importBackupJson(jsonText){
   /* the flip above is otherwise invisible: entries keep saving locally,
      nothing on screen changes, and the Drive button - the one persistent,
      always-visible piece of UI that speaks to sync state - just sits on
-     whatever it said before the import (often "Drive: synced", now a lie).
+     whatever it said before the import (often "Sync: up to date", now a lie).
      That's the same shape as the silent-loss bug this whole feature
      already shipped a fix for (see BUG 2 above): local state looking
      completely normal while Drive quietly stops hearing about it. Only
      worth saying anything if there was a real connection to lose - a
      device that was never connected already shows the correct default. */
-  if(wasDriveConnected) document.getElementById("connectDrive").textContent="Drive: disconnected after import — reconnect to resume";
+  if(wasDriveConnected) document.getElementById("connectDrive").textContent="Sync: disconnected after import — tap to turn on";
 }
 document.getElementById("fileInput").addEventListener("change",function(){
   var f=this.files[0]; if(!f) return;
@@ -5327,7 +5160,7 @@ setStatus("Saved "+clockNow());
 /* Eager, synchronous token check. getCachedToken() is a localStorage read
    plus a timestamp compare - no async, no network - so there's no reason to
    let the 2s-debounced runDriveSync() below be the first thing to discover
-   an already-dead token. Before this, the button said "Drive: synced" for
+   an already-dead token. Before this, the button said "Sync: up to date" for
    that whole ~2s window (longer if the user kept editing, since every
    persist() resets the debounce) while entries saved locally but never
    reached Drive, with nothing on screen saying so. Now an expired token is
@@ -5358,21 +5191,14 @@ if(state.driveConnected){
     console.log("[drive] page load: connected but cached token is missing/expired - showing reconnect state now, not scheduling a sync");
     showDriveReconnectNeeded();
   }else{
-    document.getElementById("connectDrive").textContent="Drive: synced";
+    document.getElementById("connectDrive").textContent="Sync: up to date";
     scheduleDriveSync();
   }
 }
 
 updateUnsyncedBar(); /* a count left by an earlier session (a discarded tab) shows straight away if it needs to */
 
-/* pre-warm the GIS script (just the JS library fetch - no account/network-
-   auth interaction, nothing shown, same script this page already fetched
-   unconditionally as part of the line above today) so that if a reconnect
-   is ever needed later this session, the delegated pointerdown listener's
-   call to requestAccessToken() can run synchronously off that real tap
-   instead of behind an async script-load gap - which is what popup
-   blockers actually key their "was this a real user gesture" check on. */
-if(!TEST_MODE&&state.driveConnected) loadGisScript(function(){});
+if(!TEST_MODE) setInterval(pollServer,POLL_MS);
 
 /* ---------------- Sessions sheet ----------------
    One sheet: the suggestions (Create session saves at once), the saved sessions (Log today, Other day, Start time,
@@ -5906,6 +5732,8 @@ if(TEST_MODE){
     driveFindFileId:driveFindFileId,
     driveReadFile:driveReadFile,
     driveWriteFile:driveWriteFile,
+    pollServer:pollServer,
+    serverCall:serverCall,
     connectDrive:connectDrive,
     runDriveSync:runDriveSync,
     scheduleDriveSync:scheduleDriveSync,
@@ -5922,7 +5750,7 @@ if(TEST_MODE){
     showDriveReconnectNeeded:showDriveReconnectNeeded,
     surfaceDriveReconnectIfTokenLapsed:surfaceDriveReconnectIfTokenLapsed,
     recheckDriveToken:recheckDriveToken,
-    setTestHangToken:function(v){ TEST_MODE_HANG_TOKEN=v; },
+    setTestSignInFails:function(v){ TEST_MODE_SIGNIN_FAILS=v; },
     setTestDriveFault:function(v){ TEST_MODE_DRIVE_FAULT=v; },
     setTestDriveHang:function(v){ TEST_MODE_DRIVE_HANG=v; },
     setTestDriveWriteDelay:function(ms){ TEST_MODE_DRIVE_WRITE_DELAY=ms; },
@@ -5938,12 +5766,7 @@ if(TEST_MODE){
     setTestRealTokenCache:function(v){ TEST_MODE_REAL_TOKEN_CACHE=v; },
     setKeepUndoOnConnectForTest:function(v){ TEST_MODE_KEEP_UNDO_ON_CONNECT=v; },
     undoDepthForTest:function(){ return undoStack.length; },
-    setTestLateSuccessMs:function(v){ TEST_MODE_LATE_SUCCESS_MS=v; },
-    loadGisScript:loadGisScript,
-    resolveTestGisScriptLoad:resolveTestGisScriptLoad,
-    getGisScriptLoadCount:function(){ return TEST_MODE_GIS_LOAD_COUNT; },
-    isGisScriptLoadPending:function(){ return gisScriptCallbacks!==null; },
-    getLastDriveSyncErr:function(){ return lastDriveSyncErr?{message:lastDriveSyncErr.message,needsReconnect:!!lastDriveSyncErr.needsReconnect,dismissed:!!lastDriveSyncErr.dismissed,viaFocus:!!lastDriveSyncErr.viaFocus}:null; },
+    getLastDriveSyncErr:function(){ return lastDriveSyncErr?{message:lastDriveSyncErr.message,needsReconnect:!!lastDriveSyncErr.needsReconnect,dismissed:!!lastDriveSyncErr.dismissed}:null; },
     getDriveReconnectAttempted:function(){ return driveReconnectAttemptedThisSession; },
     clearLocalStateForTest:function(){
       try{ localStorage.removeItem(KEY); }catch(e){}

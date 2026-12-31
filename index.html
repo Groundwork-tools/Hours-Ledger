@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Spline+Sans+Mono:wght@300..600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=savebtn2">
+<link rel="stylesheet" href="styles.css?v=cloud1">
 </head>
 <body>
 <div class="wrap">
@@ -117,7 +117,7 @@
       <section>
         <div class="panel-label"><span>Your data</span><span class="status" id="status"><i></i><span id="statusText">Saved</span></span></div>
         <div class="tools">
-          <button class="ghost" id="connectDrive">Connect Drive</button>
+          <button class="ghost" id="connectDrive">Turn on sync</button>
           <button class="ghost" id="linkFile">Keep a file in sync</button>
           <button class="ghost" id="save">Export a copy</button>
           <button class="ghost" id="exportWeek" title="Download the week on screen as a data file">Export week</button>
@@ -153,7 +153,7 @@
       <li><b>Say what you were doing.</b> Any start and end time works &mdash; 18:45 to 20:10 is fine. A category is optional; breakfast is just breakfast.</li>
       <li><b>Check the totals</b> at the end of the week, then mark each category <b>increase</b>, <b>keep</b> or <b>cut</b>.</li>
     </ol>
-    <p class="intro-note">The bar at the top is all 168 hours of your week. Blank means nothing's logged there. It stays visible on purpose &mdash; resist the urge to tidy it.<br><br>Everything saves to this browser as you go. There is no save button to forget. If you later connect Google Drive to sync across your own devices, here's exactly what that touches: <a href="privacy.html" style="color:var(--ink)">Privacy</a>.</p>
+    <p class="intro-note">The bar at the top is all 168 hours of your week. Blank means nothing's logged there. It stays visible on purpose &mdash; resist the urge to tidy it.<br><br>Everything saves to this browser as you go. There is no save button to forget. If you turn on sync to use it on several devices, here's exactly what that touches: <a href="privacy.html" style="color:var(--ink)">Privacy</a>.</p>
     <div class="sheet-actions">
       <button class="solid" id="introGo">Start logging</button>
     </div>
@@ -197,6 +197,22 @@
       <button class="linkbtn" id="fDelete" hidden>Delete</button>
     </div>
   </div>
+</div>
+
+<div class="scrim" id="signinScrim">
+  <form class="sheet" id="signinForm" role="dialog" aria-modal="true" aria-labelledby="signinTitle">
+    <h2 id="signinTitle">Sign in to sync</h2>
+    <input type="text" name="username" value="hours-ledger" autocomplete="username" hidden>
+    <div class="field">
+      <label for="signinPassword">Password</label>
+      <input type="password" id="signinPassword" autocomplete="current-password">
+    </div>
+    <p class="hint" id="signinError" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="submit" class="solid" id="signinGo">Sign in</button>
+      <button type="button" class="ghost" id="signinCancel">Cancel</button>
+    </div>
+  </form>
 </div>
 
 <div class="scrim" id="closeoutScrim">
@@ -305,7 +321,7 @@
      HL_ASSET_VERSION is the release version: bump it HERE and in the styles.css
      link in <head> (selftest.html's AV tests fail if the two differ). The &t= part
      is the per-load bust and stays. */
-  var HL_ASSET_VERSION="savebtn2";
+  var HL_ASSET_VERSION="cloud1";
   var s=document.createElement("script");
   s.src="app.js?v="+HL_ASSET_VERSION+"&t="+Date.now();
   document.body.appendChild(s);

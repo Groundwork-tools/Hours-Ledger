@@ -1,0 +1,11 @@
+// The Cloudflare version of the app: these files plus the server in cloud/, on one address.
+// GitHub Pages ignores this file.
+{
+  "$schema": "./cloud/node_modules/wrangler/config-schema.json",
+  "name": "hours-ledger",
+  "main": "cloud/src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "hours-ledger", "migrations_dir": "cloud/migrations" }],
+  "observability": { "enabled": true }
+}

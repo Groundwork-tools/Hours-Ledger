@@ -257,7 +257,7 @@ button{cursor:pointer}
 .sheet h2{font-size:14px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 16px;font-weight:700}
 .field{margin-bottom:14px}
 .field label{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
-.field input[type=text],.field select,.field input[type=time],.field input[type=date]{width:100%;padding:9px;border:1px solid var(--rule);background:transparent;font-size:14px;border-radius:0}
+.field input[type=text],.field input[type=password],.field select,.field input[type=time],.field input[type=date]{width:100%;padding:9px;border:1px solid var(--rule);background:transparent;font-size:14px;border-radius:0}
 .field input[type=time],.field input[type=date]{font-family:var(--mono)}
 /* a second, nested scroll container inside .sheet - same overscroll-behavior
    reasoning as .sheet above, its own chain link (closeout-gaps -> sheet ->
@@ -406,7 +406,7 @@ button{cursor:pointer}
   .navbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
   .navbtns .ghost{min-height:44px;padding:8px 4px;white-space:nowrap}
   #closeoutBtn{grid-column:1/-1;order:4}
-  .field input[type=text],.field select,.field input[type=time],.field input[type=date]{font-size:16px}
+  .field input[type=text],.field input[type=password],.field select,.field input[type=time],.field input[type=date]{font-size:16px}
   button,a{-webkit-tap-highlight-color:rgba(22,33,27,.12)}
 }
 @media(max-width:700px){
