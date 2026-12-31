@@ -1750,6 +1750,7 @@ function syncEngine(localStateIn,remoteFile,deviceId){
    (quota-full tests, selftest-quota-frame.html, exempt this one key). */
 var FAKE_DRIVE_KEY="hours-ledger-fakedrive-TESTMODE";
 var TEST_MODE_DRIVE_HANG=null; /* TEST_MODE only: null | "find" | "read" | "write" - that request never settles, like a connection that went silent */
+var TEST_MODE_DRIVE_WRITE_DELAY=0; /* TEST_MODE only: ms a fake push takes, like a slow connection */
 var TEST_MODE_DRIVE_ABORTS=0; /* how many times a hung fake request saw its AbortController signal fire */
 /* TEST_MODE only: a request that never settles on its own, but reports the abort the timeout wrapper sends (what a real fetch
    would do with the same signal), so a test can see the connection really being dropped. */
@@ -2140,6 +2141,7 @@ function driveWriteFile(token,fileId,data){
     if(TEST_MODE_DRIVE_HANG==="write") return driveTimed(testHungRequest);
     if(TEST_MODE_DRIVE_FAULT==="network") return Promise.reject(new TypeError("Failed to fetch"));
     if(typeof TEST_MODE_DRIVE_FAULT==="number") return Promise.reject(driveHttpError("Drive upload failed",TEST_MODE_DRIVE_FAULT));
+    if(TEST_MODE_DRIVE_WRITE_DELAY) return new Promise(function(resolve){ setTimeout(function(){ fakeDriveWrite(data); resolve(fileId||"fake-file-id"); },TEST_MODE_DRIVE_WRITE_DELAY); });
     fakeDriveWrite(data); return Promise.resolve(fileId||"fake-file-id");
   }
   var body=JSON.stringify(data);
@@ -2510,7 +2512,20 @@ function describeCompressSweep(swept){
     names.length+" old-format verdicts reset: "+names.slice(0,3).join(", ")+
       (names.length>3?", +"+(names.length-3)+" more":"");
 }
+/* A failed sync retries by itself while the page is open: 5 s, 15 s, 1 min, then every 5 min. Before this a failed push waited for
+   an edit, a foreground event or a tap (backlog 23(a), 36). Not retried: a rejected sign-in (only a person can fix it) and a
+   failed merge (the same input fails the same way). Always non-interactive, so it can never open a sign-in window. The timer
+   guards nothing (hard rule 9): every sync that starts cancels it, and the next failure or success decides again.
+   null under TEST_MODE so other tests decide when a retry happens; setSyncRetryDelaysForTest turns it on. */
+var syncRetryDelays=TEST_MODE?null:[5000,15000,60000,300000], syncRetryCount=0, syncRetryTimer=null;
 var DRIVE_SYNC_DEBOUNCE_MS=TEST_MODE?50:2000; /* real debounce would make every test wait 2s for no reason */
+function scheduleSyncRetry(){
+  clearTimeout(syncRetryTimer);
+  if(!syncRetryDelays||!state.driveConnected) return;
+  var wait=syncRetryDelays[Math.min(syncRetryCount,syncRetryDelays.length-1)];
+  syncRetryCount++;
+  syncRetryTimer=setTimeout(function(){ runDriveSync(false); },wait);
+}
 function scheduleDriveSync(){
   clearTimeout(driveSyncTimer);
   driveSyncTimer=setTimeout(function(){ runDriveSync(false); },DRIVE_SYNC_DEBOUNCE_MS);
@@ -2525,6 +2540,7 @@ function runDriveSync(manual){
     return;
   }
   driveSyncInFlight=true;
+  clearTimeout(syncRetryTimer);
   console.log("[drive] runDriveSync: guard passed, driveSyncInFlight set true, calling getAccessToken(interactive="+manual+")");
   if(manual) setStatus("Syncing with Drive…");
   /* manual doubles as "interactive" here - true for a real click (the
@@ -2577,7 +2593,11 @@ function runDriveSync(manual){
       return driveWriteFile(token,res.fileId,{categories:syncResult.toPush.categories,entries:syncResult.toPush.entries,verdicts:syncResult.toPush.verdicts,closeouts:syncResult.toPush.closeouts,dayHighlights:syncResult.toPush.dayHighlights,sessions:syncResult.toPush.sessions}).then(function(){
         driveSyncInFlight=false;
         lastDriveFailure=null;
+        syncRetryCount=0;
         clearUnsynced(covered); /* only now, after the push has landed */
+        /* something was saved while this push was running: its own debounced sync was turned away by the in-flight guard, so
+           nothing else would ever push it (backlog 23(e)) */
+        if(unsyncedCount>0) scheduleDriveSync();
         setStatus(syncedStatusText());
         document.getElementById("connectDrive").disabled=false;
         document.getElementById("connectDrive").textContent="Drive: synced";
@@ -2605,6 +2625,7 @@ function showDriveSyncFailed(e,fromMerge){
   }else{
     document.getElementById("connectDrive").textContent="Drive: sync failed";
     setStatus("Drive sync failed ("+f.reason+") — press the Drive button to sync again",true);
+    if(f.kind!=="merge") scheduleSyncRetry();
   }
   updateUnsyncedBar();
 }
@@ -5148,6 +5169,7 @@ function recheckDriveToken(){
 document.getElementById("unsyncedBar").addEventListener("click",function(){ runDriveSync(true); }); /* the tap is the user gesture the reconnect needs */
 document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") recheckDriveToken(); });
 window.addEventListener("focus",recheckDriveToken);
+window.addEventListener("online",recheckDriveToken); /* the connection is back: don't wait for the next timed retry */
 window.addEventListener("pageshow",recheckDriveToken);
 
 /* not gated by TEST_MODE, unlike __HL_TEST__ below - this is for reading
@@ -5903,6 +5925,9 @@ if(TEST_MODE){
     setTestHangToken:function(v){ TEST_MODE_HANG_TOKEN=v; },
     setTestDriveFault:function(v){ TEST_MODE_DRIVE_FAULT=v; },
     setTestDriveHang:function(v){ TEST_MODE_DRIVE_HANG=v; },
+    setTestDriveWriteDelay:function(ms){ TEST_MODE_DRIVE_WRITE_DELAY=ms; },
+    setSyncRetryDelaysForTest:function(a){ syncRetryDelays=a; },
+    getSyncRetryCount:function(){ return syncRetryCount; },
     applyVisualViewportFit:applyVisualViewportFit,
     closeSheet:closeSheet,
     openSheet:openSheet,

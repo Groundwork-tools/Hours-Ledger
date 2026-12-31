@@ -40,7 +40,7 @@ var allResults=[];
    EXPECTED_MIN_ROWS is the row count of the last green full run: raise it in
    the same commit that adds tests. Deleting tests on purpose means lowering
    it on purpose - that is the point. */
-var EXPECTED_MIN_ROWS=1939;
+var EXPECTED_MIN_ROWS=1954;
 var finished=false;
 function renderResults(){
   var failing=allResults.filter(function(r){ return !r.pass; }).length;
@@ -3011,6 +3011,7 @@ function runAsyncTests(H,d){
     .then(function(r){ return runPhoneBug3RecoveryTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runPhoneBug3FixTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runDriveTimeoutTests().then(function(more){ return r.concat(more); }); })
+    .then(function(r){ return runUnattendedSyncTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runSaveFooterTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runVisualViewportTests().then(function(more){ return r.concat(more); }); })
     .then(function(r){ return runQuotaSaveFailureTests().then(function(more){ return r.concat(more); }); })
@@ -9538,6 +9539,83 @@ function runDriveTimeoutTests(){
     var wrapped=src.split('driveTimed(function(signal){ return fetch("https://www.googleapis.com').length-1;
     check("source: app.js has the four Drive requests",calls===4,String(calls));
     check("source: every Drive request is inside driveTimed (an AbortController timeout), none left bare",calls===4&&wrapped===4,wrapped+" of "+calls);
+  }).then(function(){ return results; });
+}
+
+/* ---------------------------------------------------------------------
+   Sync without help from the person (2026-12-31, groundwork for the database rebuild). Two gaps from backlog 23 that any
+   remote has, Drive or a database: (e) an edit made while a push is in flight was never pushed afterwards, and a failed push
+   with the app held open waited for an edit, a foreground event or a tap. setTestDriveWriteDelay makes a push slow;
+   setSyncRetryDelaysForTest turns the timed retry on (off by default under TEST_MODE so other tests control their own retries).
+   Written BEFORE the fix. */
+function runUnattendedSyncTests(){
+  var results=[];
+  function check(name,cond,observed){ results.push({name:name+(observed!==undefined?"  [observed: "+observed+"]":""),pass:!!cond}); }
+  function delay(ms){ return new Promise(function(resolve){ setTimeout(resolve,ms); }); }
+  var DATE="2026-04-20";
+  function onDrive(h,label){ var r=h.fakeDriveRead(); return !!r&&r.entries.some(function(e){ return e.date===DATE&&!e.deleted&&e.label===label; }); }
+  function edit(h,label,start){ var cat=h.getState().categories[0].id; h.snapshot("add entry"); h.putEntry(DATE,label,cat,start,start+60,null); h.persist(); }
+  function connected(){
+    return freshSandbox(true).then(function(f){
+      f.d.getElementById("connectDrive").click();
+      return waitFor(function(){ return f.d.getElementById("connectDrive").textContent==="Drive: synced"; },4000)
+        .then(function(ok){ check("US setup: fake Drive connect completed",ok); return delay(300); }).then(function(){ return f; });
+    });
+  }
+  return connected().then(function(f){
+    var h=f.H;
+    if(!h.setTestDriveWriteDelay||!h.setSyncRetryDelaysForTest){ check("US00 the test hooks exist",false); return; }
+    h.setTestDriveWriteDelay(250);
+    edit(h,"US-first",600);
+    return waitFor(function(){ return h.isDriveSyncInFlight(); },2000).then(function(){
+      edit(h,"US-during",700); /* its own 50 ms debounce fires while the 250 ms push is still running */
+      return waitFor(function(){ return !h.isDriveSyncInFlight(); },2000);
+    }).then(function(){
+      check("US01 the push in flight carried the first entry only (the second was saved too late for it)",onDrive(h,"US-first")&&!onDrive(h,"US-during"));
+      return waitFor(function(){ return onDrive(h,"US-during"); },2000);
+    }).then(function(ok){
+      check("US02 an entry saved while a push is in flight is pushed afterwards, with no edit, tap or reload",ok);
+      return waitFor(function(){ return h.getUnsyncedCount()===0&&!h.isDriveSyncInFlight(); },2000);
+    }).then(function(ok){ check("US03 and then nothing is left counted as unsynced",ok,String(h.getUnsyncedCount())); });
+  }).then(connected).then(function(f){
+    var h=f.H; if(!h.setSyncRetryDelaysForTest) return;
+    h.setSyncRetryDelaysForTest([80,160]);
+    h.setTestDriveFault("network"); edit(h,"US-retry",600);
+    return waitFor(function(){ return h.getSyncRetryCount()>=3; },4000).then(function(ok){
+      check("US04 with the connection down it keeps retrying by itself, past the end of the delay list",ok,String(h.getSyncRetryCount()));
+      check("US05 while it fails the entry is still in the ledger on this device and still counted",
+        (h.getState().entries[DATE]||[]).some(function(e){ return e.label==="US-retry"; })&&h.getUnsyncedCount()===1,String(h.getUnsyncedCount()));
+      var n0=h.getSyncRetryCount();
+      return delay(480).then(function(){
+        var added=h.getSyncRetryCount()-n0;
+        check("US04b it stays paced at the last delay (160 ms), it does not hammer: 1 to 4 more tries in 480 ms",added>=1&&added<=4,String(added));
+      });
+    }).then(function(){
+      h.setTestDriveFault(null);
+      return waitFor(function(){ return onDrive(h,"US-retry")&&h.getUnsyncedCount()===0; },2000);
+    }).then(function(ok){
+      check("US06 when the connection returns the entry is pushed with no edit, tap or reload",ok);
+      var n=h.getSyncRetryCount();
+      check("US07 success resets the retry count",n===0,String(n));
+      return delay(400);
+    }).then(function(){ check("US08 no retry is left running after success",h.getSyncRetryCount()===0&&!h.isDriveSyncInFlight()); });
+  }).then(connected).then(function(f){
+    var h=f.H; if(!h.setSyncRetryDelaysForTest) return;
+    h.setSyncRetryDelaysForTest([60]);
+    h.setTestDriveFault(401); edit(h,"US-auth",600);
+    return waitFor(function(){ return h.getLastDriveFailure()!==null; },2000).then(function(){ return delay(400); }).then(function(){
+      check("US09 a rejected sign-in is not retried on a timer (only a person can fix it)",h.getLastDriveFailure().kind==="auth"&&h.getSyncRetryCount()===0,String(h.getSyncRetryCount()));
+      h.setTestDriveFault(null); h.setSyncRetryDelaysForTest(null);
+    });
+  }).then(connected).then(function(f){
+    var h=f.H,w=f.el.contentWindow; if(!h.setSyncRetryDelaysForTest) return;
+    h.setTestDriveFault("network"); edit(h,"US-online",600);
+    return waitFor(function(){ return h.getLastDriveFailure()!==null; },2000).then(function(){
+      h.setTestDriveFault(null);
+      localStorage.setItem("hours-ledger-access-token-TESTMODE",JSON.stringify({token:"still-valid",expiresAt:Date.now()+3000000}));
+      w.dispatchEvent(new w.Event("online"));
+      return waitFor(function(){ return onDrive(h,"US-online"); },2000);
+    }).then(function(ok){ check("US10 the browser reporting it is back online pushes at once",ok); });
   }).then(function(){ return results; });
 }
 
