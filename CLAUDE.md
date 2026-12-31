@@ -3122,7 +3122,7 @@ dashboard styling.
     - **Tests.** `cd cloud && npm install && npm test` (server against a local D1, 15) and `npm run test:browser` (the real app in two browsers against the real server, 14: offline, lost answer, simultaneous edits, undo, signed out). `selftest.html` 1949 rows with backlog 40 merged in; the 27 fewer than before tested Google's sign-in window, which is gone.
     - **Not covered:** a real phone, the real Cloudflare database, whether the login survives weeks on an iPhone. Two tabs of one browser still share one device id, so a stale tab can win over the other tab's edit (unchanged from Drive).
 
-40. **The log box on a phone is a full screen, not a floating frame (2026-12-31, from pull request 1; NOT seen on a real phone yet).** Sebastian: the log box is very buggy on
+40. **The log box on a phone is a full screen, not a floating frame (2026-12-31, from pull request 1; Sebastian confirmed it on their phone the same day).** Sebastian: the log box is very buggy on
     phone, redo its borders and frames so it fits the screen; the rest of the design stays (two rounds of new looks were mocked up and turned down).
     - **Found by measuring at 320, 375 and 390 px (Chromium, 19 categories):** tapping a category pushed the category chips 150-184 px down, because the label
       suggestions appeared above them; the centered frame changed height and so moved with its content; the form scrolled past in a 20 px strip UNDER the Save
@@ -3134,7 +3134,7 @@ dashboard styling.
     - **Cost:** the form is longer (more scrolling with many categories), and tapping outside to close is gone on phones because there is no outside: Cancel closes.
     - **Changes backlog 37:** on phones the scrim stays full screen and the SHEET follows the visual viewport (`#scrim.vv`), VV03/04/06/10 and SB05 were rewritten for
       that. `runLogBoxPhoneTests` LB01-LB10 measure real layout in visible iframes; 16 of its 22 rows fail against the old stylesheet.
-    - **Not covered:** a real iPhone (WebKit's own date and time controls, the real keyboard, touch). The other sheets (Sessions, day, close-out) keep the old frame.
+    - **Not covered by the suite:** WebKit's own date and time controls, the real keyboard, touch. The other sheets (Sessions, day, close-out) keep the old frame.
 
 41. **Claude can read the ledger: a connector at `/mcp` (2026-12-31, branch `claude/project-thread-e22d99`, built on item 39; live since 2026-12-31).** Asked for by Sebastian. **DECIDED by Sebastian 2026-12-31: Claude stays read-only here.** Why: the weekly audit only needs reading, and writing would need its own code and an undo. Checked with real use: the week of 2026-11-30 went through `export_week` into Life Hub and all 154 entries matched.
     - **Four tools** (`cloud/src/ledger.js`, SELECT only): `get_week` (the figures of Export week plus close-out note and day highlights), `compare_weeks`, `search_entries`. The week arithmetic is a second copy of the app's, because app.js needs a browser; `npm run test:browser` syncs a random messy ledger through the real app and requires `get_week` to equal the app's Export week file. Change one, run that.
